@@ -1,0 +1,153 @@
+#!/usr/bin/python3 -I
+# SPDX-License-Identifier: MIT
+# Starts apps faster after boot by reading the parts of /usr that they used before back into
+# the page cache, in the background after login (owner, 2026-12-26). The microSD card reads
+# small pieces slowly, so a cold qutebrowser read ~320 MB for 13 s; read ahead in big pieces,
+# it started in 5.6 s. The cache it fills is ordinary page cache: the kernel drops it when
+# memory is needed.
+#   cache-warm warm     gemini-cache-warm.service (user), after login
+#   cache-warm record   gemini-cache-record.service (system), at shutdown: adds the parts of
+#                       /usr in the page cache to the list
+#   cache-warm prune    the pacman hook: drops files that are gone, and skips this boot's record,
+#                       since what pacman wrote is in the cache but was not used
+# What was recorded stays (it is in the cache again after each warm, so its use cannot be
+# told). The list grows up to LIMIT; past it, it starts again from that shutdown's record.
+import ctypes, mmap, os, stat, subprocess, sys, time
+
+LIST = '/var/lib/gemini/cache-warm.list'
+SKIP = '/run/gemini/cache-warm-skip'
+LIMIT = 700 * 1000 * 1000
+GAP = 256 * 1024   # cached runs closer than this are read as one
+PAGE = os.sysconf('SC_PAGE_SIZE')
+
+
+def read_list():
+    try:
+        with open(LIST) as f:
+            return {p: rs for p, rs in (line.rstrip('\n').split('\t', 1) for line in f if '\t' in line)}
+    except FileNotFoundError:
+        return {}
+
+
+def write_list(entries):
+    with open(LIST + '.new', 'w') as f:
+        for p in sorted(entries):
+            f.write(f'{p}\t{entries[p]}\n')
+    os.chmod(LIST + '.new', 0o644)
+    os.replace(LIST + '.new', LIST)
+
+
+def size(rs):
+    return sum(int(r.split(':')[1]) for r in rs.split(','))
+
+
+def ranges(path, libc):
+    # mincore() tells the truth only to a caller that may write the file: root.
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+        length = os.fstat(fd).st_size
+        if not length:
+            return ''
+        addr = libc.mmap(None, length, mmap.PROT_READ, mmap.MAP_SHARED, fd, 0)
+        if addr is None or addr == ctypes.c_void_p(-1).value:
+            return ''
+        n = (length + PAGE - 1) // PAGE
+        vec = (ctypes.c_ubyte * n)()
+        ok = libc.mincore(addr, length, vec) == 0
+        libc.munmap(addr, length)
+    finally:
+        os.close(fd)
+    if not ok:
+        return ''
+    out, i, pages = [], 0, bytes(v & 1 for v in vec)
+    while True:
+        i = pages.find(1, i)
+        if i < 0:
+            break
+        j = pages.find(0, i)
+        j = n if j < 0 else j
+        start, end = i * PAGE, min(j * PAGE, length)
+        if out and start - out[-1][1] <= GAP:
+            out[-1][1] = end
+        else:
+            out.append([start, end])
+        i = j
+    return ','.join(f'{a}:{b - a}' for a, b in out)
+
+
+def record():
+    if os.path.exists(SKIP):
+        print('cache-warm: pacman ran since boot; nothing recorded')
+        return
+    files = []
+    for root, _, names in os.walk('/usr'):
+        for name in names:
+            p = os.path.join(root, name)
+            try:
+                st = os.lstat(p)
+            except OSError:
+                continue
+            if stat.S_ISREG(st.st_mode) and st.st_size:
+                files.append(p)
+    # fincore asks the kernel for each file's cached size without mapping it, which finds the
+    # few thousand cached files among some 60 000 in about 2 s.
+    out = subprocess.run(['xargs', '-0', 'fincore', '-b', '-n', '-r', '-o', 'RES,FILE'],
+                         input='\0'.join(files).encode(), capture_output=True).stdout.decode(errors='replace')
+    cached = [f for res, f in (line.split(None, 1) for line in out.splitlines()) if res != '0']
+    libc = ctypes.CDLL(None, use_errno=True)
+    libc.mmap.restype = ctypes.c_void_p
+    libc.mmap.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_long]
+    libc.munmap.argtypes = [ctypes.c_void_p, ctypes.c_size_t]
+    libc.mincore.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_void_p]
+    now = {}
+    for p in cached:
+        try:
+            rs = ranges(p, libc)
+        except OSError:
+            continue
+        if rs:
+            now[p] = rs
+    entries = read_list()
+    entries.update(now)
+    if sum(size(rs) for rs in entries.values()) > LIMIT:
+        entries = now
+    write_list(entries)
+    print(f'cache-warm: recorded {len(now)} files; the list has {len(entries)}, '
+          f'{sum(size(rs) for rs in entries.values()) / 1e6:.0f} MB')
+
+
+def prune():
+    os.makedirs(os.path.dirname(SKIP), exist_ok=True)
+    open(SKIP, 'w').close()
+    entries = read_list()
+    if entries:
+        write_list({p: rs for p, rs in entries.items() if os.path.isfile(p)})
+
+
+def warm():
+    start, total = time.monotonic(), 0
+    buf = bytearray(1 << 20)
+    for p, rs in read_list().items():
+        try:
+            fd = os.open(p, os.O_RDONLY)
+        except OSError:
+            continue
+        try:
+            for r in rs.split(','):
+                off, length = map(int, r.split(':'))
+                while length > 0:
+                    k = os.preadv(fd, [memoryview(buf)[:min(length, len(buf))]], off)
+                    if k <= 0:
+                        break
+                    off, length, total = off + k, length - k, total + k
+        except (OSError, ValueError):
+            pass
+        os.close(fd)
+    print(f'cache-warm: read {total / 1e6:.0f} MB in {time.monotonic() - start:.1f} s')
+
+
+if __name__ == '__main__':
+    verbs = {'warm': warm, 'record': record, 'prune': prune}
+    if len(sys.argv) != 2 or sys.argv[1] not in verbs:
+        sys.exit('usage: cache-warm warm|record|prune')
+    verbs[sys.argv[1]]()

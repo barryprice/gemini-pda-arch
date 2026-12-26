@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: MIT
+# At shutdown, record what of /usr is in the page cache, for gemini-cache-warm (cache-warm).
+[Unit]
+Description=Record the apps' files in the cache at shutdown
+After=local-fs.target
+RequiresMountsFor=/var/lib/gemini
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/true
+ExecStop=/usr/lib/gemini/cache-warm record
+TimeoutStopSec=60
