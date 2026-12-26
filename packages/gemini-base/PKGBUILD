@@ -3,7 +3,7 @@
 # Built by card/build-packages.sh, which stages the boot image's audio-start and display-start
 # here, so each file has one copy in the repository.
 pkgname=gemini-base
-pkgver=97
+pkgver=98
 pkgrel=1
 pkgdesc='Gemini PDA boot-time setup: modules, audio, display, Wi-Fi country, first boot, Umbriel and Noctalia session'
 arch=('aarch64')
@@ -67,13 +67,14 @@ source=(gemini-modules.service modules-load.conf gemini-audio.service audio-star
         power-profiles.dbus-policy vconsole-setup.service upower-order.conf gemini-big-cores.service
         wifi-power-save wifi-power-save.rules qutebrowser qt-location.c gemini.gpg gemini-trusted
         gemini-mldsa.pub verify-list gemini-verify-list.hook setup setup-apply setup.qml setup.toml
-        setup-progress.c progress-page.c
+        setup-progress.c progress-page.c cache-warm gemini-cache-warm.service gemini-cache-record.service
+        gemini-cache-warm.hook
         "gemini.xkb::https://raw.githubusercontent.com/gemian/xkeyboard-config/${_xkbrev}/symbols/planet_vndr/gemini"
         "xkeyboard-config-COPYING::https://raw.githubusercontent.com/gemian/xkeyboard-config/${_xkbrev}/COPYING"
         "ckbcomp-${_csver}::https://salsa.debian.org/installer-team/console-setup/-/raw/debian/${_csver}/Keyboard/ckbcomp")
 sha256sums=(SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP
             SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP
-            SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP
+            SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP
             '56baafdde43da9e3d66474f231a9bfd9d8d9fda40cd4c4af939ae1251db426cb'
             '6ca90f4b67dced4062894d6d77f4cc39343df9e359fc12f5e5d3c89ef2a3ef6d'
             '2a2c8d95973ad6b18d05a4667497d78e4bf97a0d69e4a1870750a19a2a75af6d')
@@ -202,6 +203,17 @@ package() {
     # The screen, sleep and CPU settings follow the charger.
     install -Dm755 charger-changed "$pkgdir/usr/lib/gemini/charger-changed"
     install -Dm644 charger-changed.rules "$pkgdir/usr/lib/udev/rules.d/65-gemini-charger-changed.rules"
+    # Apps start faster after boot: what of /usr was in the page cache at shutdown is read back
+    # after login (owner, 2026-12-26). The pacman hook drops removed files from the list.
+    install -Dm755 cache-warm "$pkgdir/usr/lib/gemini/cache-warm"
+    install -Dm644 gemini-cache-record.service "$pkgdir/usr/lib/systemd/system/gemini-cache-record.service"
+    ln -s ../gemini-cache-record.service \
+        "$pkgdir/usr/lib/systemd/system/multi-user.target.wants/gemini-cache-record.service"
+    install -Dm644 gemini-cache-warm.service "$pkgdir/usr/lib/systemd/user/gemini-cache-warm.service"
+    install -dm755 "$pkgdir/usr/lib/systemd/user/graphical-session.target.wants"
+    ln -s ../gemini-cache-warm.service \
+        "$pkgdir/usr/lib/systemd/user/graphical-session.target.wants/gemini-cache-warm.service"
+    install -Dm644 gemini-cache-warm.hook "$pkgdir/usr/share/libalpm/hooks/90-gemini-cache-warm.hook"
     install -Dm644 gemini-sodi.service "$pkgdir/usr/lib/systemd/system/gemini-sodi.service"
     ln -s ../gemini-sodi.service "$pkgdir/usr/lib/systemd/system/multi-user.target.wants/gemini-sodi.service"
     # The internal UART powers down: no getty on it (systemd's generator starts one for every

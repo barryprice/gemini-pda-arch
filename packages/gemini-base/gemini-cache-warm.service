@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: MIT
+# After login, read back into the page cache what the apps used before (cache-warm).
+[Unit]
+Description=Read the apps' files into the cache after login
+After=graphical-session.target
+PartOf=graphical-session.target
+ConditionPathExists=/var/lib/gemini/cache-warm.list
+
+[Service]
+Type=oneshot
+# Let the desktop finish its own start first.
+ExecStartPre=/usr/bin/sleep 5
+ExecStart=/usr/lib/gemini/cache-warm warm
+Nice=19
