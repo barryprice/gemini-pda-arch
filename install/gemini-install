@@ -11,7 +11,7 @@
 #
 # Where things come from: Arch Linux ARM's own root archive and packages, checked with its
 # signing keys; this project's packages, from its GitHub release, checked with its own keys,
-# gemini.gpg and the post-quantum gemini-mldsa.pub; the firmware and the Wi-Fi record, from this
+# gemini.gpg and the post-quantum gemini-mldsa.pub; the firmware and the Wi-Fi and Bluetooth records, from this
 # Gemini's own Gemian. The tools it needs run in a temporary Alpine Linux folder, as Gemian's
 # are from 2017. Gemian's kernel is too old for Arch's programs, so the packages are only
 # downloaded here: the card installs them at its first start.
@@ -167,8 +167,11 @@ C
 	step "Copying this Gemini's firmware"
 	record=
 	[ -f /nvdata/APCFG/APRDEB/WIFI ] && record=/nvdata/APCFG/APRDEB/WIFI
+	# The Bluetooth address; without it the controller keeps a placeholder all Geminis share.
+	btrecord=
+	[ -f /nvdata/APCFG/APRDEB/BT_Addr ] && btrecord=/nvdata/APCFG/APRDEB/BT_Addr
 	# Without a part of it the rest still works; the first start says what is missing.
-	"$here/gemian-firmware" /gemian/data/system.img /card $record ||
+	"$here/gemian-firmware" /gemian/data/system.img /card "$record" "$btrecord" ||
 		echo 'Some files are missing. The first start says what will not work without them.'
 
 	step 'Writing the boot image'

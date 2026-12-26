@@ -4,7 +4,7 @@
 # what planet-firmware fetched, into a mounted root, at /usr/lib/firmware/mediatek/mt6797/.
 # See docs/hardware/firmware.md.
 #
-# usage: gemian-firmware SOURCE ROOT [RECORD]
+# usage: gemian-firmware SOURCE ROOT [RECORD [BTRECORD]]
 #   SOURCE  Gemian's Android system: its ext4 image (on the station, /mnt/data/data/system.img,
 #           from the linux partition init mounts read-only), or a directory holding vendor/.
 #           planet-firmware makes such a directory from Planet Computers' own package.
@@ -12,12 +12,14 @@
 #   RECORD  the device's 514-byte Wi-Fi calibration record (on the station, the copy stage 1
 #           made in RAM: /lib/firmware/mediatek/mt6797/WIFI.storage). Given, it is copied as
 #           WIFI.storage, mode 0600, so the root never mounts nvdata. It differs per device and
-#           is never printed.
+#           is never printed. An empty RECORD skips it.
+#   BTRECORD  the device's 66-byte Bluetooth record, nvdata's APCFG/APRDEB/BT_Addr, which holds
+#           its Bluetooth address. Copied as BT_Addr.storage the same way.
 #
 # Every file is checked against its known SHA-256 before it is put in place. A file already in
 # place is checked and never replaced. An image is read through a read-only loop device and a
-# read-only mount. Reads no calibration, NVRAM or identifier except the Wi-Fi record, and that
-# only when RECORD is given. Sends nothing anywhere. Runs under busybox sh or a full Linux userland, as root.
+# read-only mount. Reads no calibration, NVRAM or identifier except the Wi-Fi and Bluetooth records,
+# and those only when given. Sends nothing anywhere. Runs under busybox sh or a full Linux userland, as root.
 # Exit: 0 every file in place, 1 a file missing or mismatched (named), 2 usage or setup.
 set -eu
 
@@ -36,10 +38,11 @@ pcm_sodi.bin vendor/firmware/pcm_sodi.bin dda8cca1e110d57137afb8ef4957da758c19d3
 gnss_dsp_6797.bin vendor/lib/libmnl.so a99cacea8b7509d310d2b66e29fe71f3ed5c6b775c0a8a825f1c6a021370f497 gnss
 '
 
-[ "$#" -eq 2 ] || [ "$#" -eq 3 ] || { echo "usage: gemian-firmware SOURCE ROOT [RECORD]" >&2; exit 2; }
+[ "$#" -ge 2 ] && [ "$#" -le 4 ] || { echo "usage: gemian-firmware SOURCE ROOT [RECORD [BTRECORD]]" >&2; exit 2; }
 source=$1
 root=$2
 record=${3:-}
+btrecord=${4:-}
 [ -d "$root/usr/lib" ] || { echo "gemian-firmware: $root has no usr/lib" >&2; exit 2; }
 dir=$root/usr/lib/firmware/mediatek/mt6797
 mnt=
@@ -158,30 +161,33 @@ done <<EOF
 $FILES
 EOF
 
-# The Wi-Fi record: per device, so checked by size and, once in place, by comparison only.
-if [ -n "$record" ]; then
-	target=$dir/WIFI.storage
-	if [ ! -f "$record" ] || [ "$(wc -c <"$record")" -ne 514 ]; then
-		echo "WIFI.storage missing"
+# The device's records: per device, so checked by size and, once in place, by comparison only.
+# copy_record FILE NAME SIZE
+copy_record() {
+	target=$dir/$2
+	if [ ! -f "$1" ] || [ "$(wc -c <"$1")" -ne "$3" ]; then
+		echo "$2 missing"
 		status=1
 	elif [ -e "$target" ] || [ -L "$target" ]; then
-		if [ -f "$target" ] && [ ! -L "$target" ] && [ "$(sum "$record")" = "$(sum "$target")" ]; then
-			echo "WIFI.storage kept"
+		if [ -f "$target" ] && [ ! -L "$target" ] && [ "$(sum "$1")" = "$(sum "$target")" ]; then
+			echo "$2 kept"
 		else
-			echo "WIFI.storage mismatch-in-place"
+			echo "$2 mismatch-in-place"
 			status=1
 		fi
 	else
-		(umask 077 && cp "$record" "$target.partial")
-		if [ "$(sum "$record")" = "$(sum "$target.partial")" ]; then
+		(umask 077 && cp "$1" "$target.partial")
+		if [ "$(sum "$1")" = "$(sum "$target.partial")" ]; then
 			mv "$target.partial" "$target"
-			echo "WIFI.storage copied"
+			echo "$2 copied"
 		else
 			rm -f "$target.partial"
-			echo "WIFI.storage mismatch"
+			echo "$2 mismatch"
 			status=1
 		fi
 	fi
-fi
+}
+[ -z "$record" ] || copy_record "$record" WIFI.storage 514
+[ -z "$btrecord" ] || copy_record "$btrecord" BT_Addr.storage 66
 sync
 leave "$status"
