@@ -4,10 +4,21 @@ Arch Linux ARM on a microSD card for the Gemini PDA, with a mainline Linux 7.3.8
 
 ## New
 
-- **Installing and updating work again.** Arch Linux ARM updated a display library that the desktop and the video player were built against, so the installer stopped at its download, and `pacman -Syu` stopped too. Umbriel and mpv are built again against the new one.
-- **A release can now be tried in an emulated Gemini before it is signed:** a new card, made from its packages, has to start and get to the desktop. The test takes long, so it runs only when asked, on GitHub or on any Linux computer with pacman.
+- **Each Gemini has its own Bluetooth address.** The Bluetooth chip answers with an address that every Gemini shares, so two in range got in each other's way. The kernel now reads the Gemini's own address from its factory record, which the installer copies from Gemian next to the Wi-Fi one. The installer of earlier releases did not copy it: see below.
+- **Faster GPS fixes.** When the GPS starts and the Gemini is online, it downloads the satellites' orbits, so it needs only four satellites in view and not their orbits too. Under open sky the first fix came after about 20 s instead of about 50 s. The orbits it hears are also kept for two hours. The orbits come from [BKG](https://igs.bkg.bund.de/), Germany's federal geodesy agency, which then sees your Gemini's internet address and when its GPS starts, never a position. To turn it off, set `GNSS_ASSIST=off` in `/etc/conf.d/gnss-mt6797`.
 
-Everything else is as in [v2.3.1](https://github.com/ixoo/gemini-pda-arch/releases/tag/v2.3.1), with faster Wi-Fi and the settings that follow the charger, and [v2.3.0](https://github.com/ixoo/gemini-pda-arch/releases/tag/v2.3.0), with the new `gemini` command.
+**Installed before this release?** Your Gemini keeps the shared Bluetooth address until its record is copied. These commands read Gemian's `nvdata` partition without changing it and copy the record to the card:
+
+```
+sudo mkdir -p /mnt/nvdata
+sudo mount -o ro,noload /dev/disk/by-partlabel/nvdata /mnt/nvdata
+sudo install -m 600 /mnt/nvdata/APCFG/APRDEB/BT_Addr /usr/lib/firmware/mediatek/mt6797/BT_Addr.storage
+sudo umount /mnt/nvdata
+```
+
+After the next start, headphones and other devices paired before see a new address: remove them and pair them again.
+
+Everything else is as in [v2.3.2](https://github.com/ixoo/gemini-pda-arch/releases/tag/v2.3.2), [v2.3.1](https://github.com/ixoo/gemini-pda-arch/releases/tag/v2.3.1), with faster Wi-Fi and the settings that follow the charger, and [v2.3.0](https://github.com/ixoo/gemini-pda-arch/releases/tag/v2.3.0), with the new `gemini` command.
 
 > **This is unfinished software. You use it at your own risk.** It can lose your data, stop working or damage your device, and it comes with no warranty and no promise of support. Back up your Gemini first. Don't rely on it for calls, alarms or anything important.
 
@@ -25,12 +36,14 @@ The installer and the package list, which holds the checksum of every package, h
 
 ## What was tested
 
-New in this release, with a trial build of it:
+New in this release, on the author's Gemini, with trial builds of it:
 
-- **A new card, in the emulated Gemini:** made from these packages and Arch Linux ARM as the installer makes it, but without the firmware from Gemian. Its first start installed the packages and got to the desktop, with nothing unexpected in the system's log. Before the rebuild, the same test stopped at the download.
-- **The update, on the author's Gemini:** Umbriel and mpv together with Arch Linux ARM's new library, in one `pacman -Syu`. The desktop started again with them, and a 1080p video played, decoded in hardware.
+- **Bluetooth:** with the record copied by hand, the new kernel gave the Bluetooth chip the Gemini's own address, the one in its record; a headset paired again and played audio. The installer's new copy of the record ran on stand-in files, not on a Gemini.
+- **GPS:** outdoors, three rounds of three starts: a median first fix of 49 s with no orbits, 24 s with orbits kept from the start before, and 20 s with downloaded ones. Every start got a fix. The downloaded orbits were also checked against those the Gemini heard itself, and are the same.
 
-The installer has not changed since [v2.3.0](https://github.com/ixoo/gemini-pda-arch/releases/tag/v2.3.0), whose notes say how it was tested. It was not run again on a Gemini with these packages. [v2.3.1](https://github.com/ixoo/gemini-pda-arch/releases/tag/v2.3.1) says how its changes were tested.
+[Bluetooth record](https://github.com/ixoo/gemini-pda-experiments/tree/main/2026-12-26-gemini-nvdata-map), [GPS record](https://github.com/ixoo/gemini-pda-experiments/tree/main/2026-12-26-gemini-gnss-kept-orbits).
+
+Apart from copying the Bluetooth record, the installer has not changed since [v2.3.0](https://github.com/ixoo/gemini-pda-arch/releases/tag/v2.3.0), whose notes say how it was tested. It was not run again on a Gemini with these packages. [v2.3.1](https://github.com/ixoo/gemini-pda-arch/releases/tag/v2.3.1) says how its changes were tested.
 
 `boot3` is untried on a real Gemini.
 
