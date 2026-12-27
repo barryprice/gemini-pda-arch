@@ -55,6 +55,8 @@ user, in their own words, asks for that exact action and has been told what it r
 5. **Don't edit what a package owns** in `/usr` or `/etc`. Put changes in the user's files: `~/.config`, or a
    file of their own in a `.d` directory, so that updates keep them.
 6. **Never publish an image of this card or of the eMMC.** Both hold the device's firmware and records.
+7. **Look through a log before it leaves the device.** The Wi-Fi driver writes parts of the connection's keys
+   into the kernel log, so drop every line with `Key #` from `dmesg` or `journalctl` before sharing or posting it.
 
 ## Power
 
