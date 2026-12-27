@@ -10,11 +10,12 @@ dir=/lib/modules/$(uname -r)
 # tree without the M4U nodes, or a failed load, leaves the display to bind without it,
 # as before. See experiments/2026-07-12-mt6797-m4u-smi-recovery.
 m4u_after=clk-mt6797-mm
-# Linux 7.4 builds the panel helpers as drm_panel, after drm_kms_helper and before the
-# panel; up to 7.3 they are part of drm and there is no such module.
+# Each module after the ones it needs, for 7.3 and 7.4. Linux 7.4 builds the panel helpers
+# as drm_panel (up to 7.3 they are part of drm and there is no such module) and moved the
+# fbdev helpers into drm_client_lib, which drm_dma_helper now needs.
 for module in phy-mtk-mipi-dsi-drv clk-mt6797-mm mtk-mmsys mtk-mutex drm_panel_orientation_quirks \
-    drm drm_kms_helper drm_panel panel-novatek-nt36672e drm_dma_helper cec drm_display_helper \
-    drm_client_lib mediatek-drm; do
+    drm drm_kms_helper drm_client_lib drm_panel panel-novatek-nt36672e drm_dma_helper cec \
+    drm_display_helper mediatek-drm; do
     # Already loaded (on the card, modprobe@drm can load drm and its quirks first) is fine.
     [ -d "/sys/module/$(echo "$module" | tr - _)" ] && continue
     [ "$module" = drm_panel ] && [ ! -e "$dir/$module.ko" ] && continue
