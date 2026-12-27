@@ -24,11 +24,12 @@ options=('!debug' '!strip')
 source=(device.conf noctalia-device.toml libcamera.yaml gemini-no-av1.user.js audio-start display-start wifi-start sleep-radios hw-load
         cpu-profile cpus-dark firmware-needs AGENTS.md keymaps HiFi.conf bluetooth-address cosmo.conf
         cosmo-modprobe.conf cosmo-system.conf cosmo-modules.conf cosmo-session.conf cosmo-gnss.conf usb-link torch torch.desktop
-        cover-display cosmo-cover.service
+        cover-display cosmo-cover.service torch-plugin.toml torch-shortcut.luau torch-en.json torch-ja.json noctalia-tiles.toml
+        heat cosmo-heat.service
         "layouts.xkb::https://raw.githubusercontent.com/gemian/xkeyboard-config/${_xkbrev}/symbols/planet_vndr/cosmo"
         "xkeyboard-config-COPYING::https://raw.githubusercontent.com/gemian/xkeyboard-config/${_xkbrev}/COPYING"
         "ckbcomp-${_csver}::https://salsa.debian.org/installer-team/console-setup/-/raw/debian/${_csver}/Keyboard/ckbcomp")
-sha256sums=(SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP
+sha256sums=(SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP
             'd4b762a380517f9f923af72f159a88a6162206ca8b1a3bb6597e5cb71ada6156'
             '6ca90f4b67dced4062894d6d77f4cc39343df9e359fc12f5e5d3c89ef2a3ef6d'
             '2a2c8d95973ad6b18d05a4667497d78e4bf97a0d69e4a1870750a19a2a75af6d')
@@ -60,8 +61,16 @@ package() {
     install -Dm755 -t "$pkgdir/usr/bin" usb-link
     install -Dm755 torch "$pkgdir/usr/lib/gemini/cmd/torch-switch"
     install -Dm644 torch.desktop "$pkgdir/usr/share/applications/gemini-torch.desktop"
-    install -Dm755 -t "$pkgdir/usr/lib/gemini" cover-display
-    install -Dm644 -t "$units" cosmo-cover.service
+    local plugin=$pkgdir/usr/share/noctalia/plugins/torch language
+    install -Dm644 torch-plugin.toml "$plugin/plugin.toml"
+    install -Dm644 torch-shortcut.luau "$plugin/shortcut.luau"
+    for language in en ja; do
+        install -Dm644 "torch-$language.json" "$plugin/translations/$language.json"
+    done
+    install -Dm644 noctalia-tiles.toml "$pkgdir/usr/share/gemini/noctalia/30-gemini-device.toml"
+    install -Dm755 -t "$pkgdir/usr/lib/gemini" cover-display heat
+    install -Dm644 -t "$units" cosmo-cover.service cosmo-heat.service
+    ln -s ../cosmo-heat.service "$units/multi-user.target.wants/cosmo-heat.service"
     install -Dm755 bluetooth-address "$pkgdir/usr/lib/gemini/bluetooth-address"
     install -Dm644 cosmo.conf "$pkgdir/usr/share/alsa/ucm2/conf.d/cosmo/cosmo.conf"
     install -Dm644 HiFi.conf "$pkgdir/usr/share/alsa/ucm2/conf.d/cosmo/HiFi.conf"

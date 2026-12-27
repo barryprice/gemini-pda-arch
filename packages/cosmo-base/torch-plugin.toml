@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: MIT
+# The camera's light as a torch: a tile in Noctalia's control centre.
+id = "gemini/torch"
+name = "Torch"
+version = "1.0.0"
+# runAsync with an argument list needs level 24.
+plugin_api = 24
+author = "gemini"
+license = "MIT"
+dependencies = []
+tags = ["light"]
+icon = "bulb"
+description = "Switch the camera's light on and off."
+
+[[shortcut]]
+id = "toggle"
+entry = "shortcut.luau"

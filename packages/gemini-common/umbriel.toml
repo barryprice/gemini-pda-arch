@@ -58,6 +58,8 @@ radius = 3
 "XF86Send" = { action = "spawn noctalia msg panel-toggle launcher", repeat = false }
 # The Cosmo's side key, the silver one, has another code.
 "XF86Launch1" = { action = "spawn noctalia msg panel-toggle launcher", repeat = false }
+# The Cosmo's button on the outside of the lid (its fingerprint reader has no driver): play and pause.
+"XF86Launch3" = { action = "spawn noctalia msg media toggle", allow_when_locked = true, repeat = false }
 "Ctrl+Alt+A" = { action = "spawn noctalia msg panel-toggle control-center", repeat = false }
 "Ctrl+Alt+N" = { action = "spawn noctalia msg panel-toggle control-center network", repeat = false }
 "Ctrl+Alt+B" = { action = "spawn noctalia msg panel-toggle control-center bluetooth", repeat = false }

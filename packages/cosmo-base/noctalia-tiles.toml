@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: MIT
+# The Cosmo's own tile, the torch, after the GPS (owner, 2026-12-27). first-login links this file into
+# each user's ~/.config/noctalia once; remove the link to drop it. Lists replace those of the files
+# before it, so they are repeated whole.
+[plugins]
+enabled = ["gemini/gnss", "gemini/mobile", "gemini/torch"]
+
+[[control_center.shortcuts]]
+type = "wifi"
+
+[[control_center.shortcuts]]
+type = "bluetooth"
+
+[[control_center.shortcuts]]
+type = "gemini/mobile:toggle"
+
+[[control_center.shortcuts]]
+type = "gemini/gnss:toggle"
+
+[[control_center.shortcuts]]
+type = "gemini/torch:toggle"
+
+[[control_center.shortcuts]]
+type = "caffeine"
+
+[[control_center.shortcuts]]
+type = "nightlight"
+
+[[control_center.shortcuts]]
+type = "notification"

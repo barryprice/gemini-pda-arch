@@ -1,0 +1,21 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# How the processor is slowed when it gets hot: a power budget that holds 80 C, as in Planet's kernel,
+# instead of the kernel's own step by step, which let it reach 93 C within a minute of full load. Only
+# the cpu-thermal zone; charging has its own. The numbers are from tools/heat-control in the Cosmo's
+# kernel repository, which says how they were found: the budget in mW, then the gains.
+budget=2000 k_po=102 k_pu=61 k_i=2
+zone=
+for each in "${1:-/sys/class/thermal}"/thermal_zone*; do
+    [ "$(cat "$each/type" 2>/dev/null)" = cpu-thermal ] && zone=$each
+done
+[ -n "$zone" ] || { echo 'heat: there is no cpu-thermal zone' >&2; exit 1; }
+# Choosing the policy works the gains out again, so they come last. If one is refused, the policy with
+# its own gains stays: uneven, but cooler than the kernel's default.
+echo step_wise >"$zone/policy"
+echo "$budget" >"$zone/sustainable_power" || echo 'heat: the budget was refused' >&2
+echo power_allocator >"$zone/policy" || exit 1
+for gain in "k_po $k_po" "k_pu $k_pu" "k_i $k_i"; do
+    echo "${gain#* }" >"$zone/${gain% *}" || { echo "heat: ${gain% *} was refused" >&2; exit 1; }
+done
+echo "heat: $(cat "$zone/policy"), budget $(cat "$zone/sustainable_power") mW"
