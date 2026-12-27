@@ -454,7 +454,6 @@ Subject: [PATCH 02/28] Cosmo Communicator: add the rear camera sensor, S5K2X7
 The gain unit and test patterns are those of the Cosmo's
 s5k2x7 driver. The black level is an assumption and the control delays are
 libcamera's defaults: neither has been measured.
-
 ---
  src/ipa/libipa/camera_sensor_helper.cpp           | 13 +++++++++++++
  src/libcamera/sensor/camera_sensor_properties.cpp |  9 +++++++++
@@ -3444,7 +3443,6 @@ processBayerFrame2(), which only the GPU path calls. The CPU path goes
 through processLine0() from several threads and would use pointers that were
 never set. Give each thread its own cache, and prepare it with the other
 statistics at the start of a frame.
-
 ---
  .../internal/software_isp/swstats_cpu.h       | 43 +++++++----
  src/libcamera/software_isp/swstats_cpu.cpp    | 71 +++++++++----------
@@ -3710,7 +3708,6 @@ Subject: [PATCH 21/28] ipa: softisp: let the tuning file set the fine
 The fine scan moves the lens by 1 and measures every fourth frame, which takes
 about 5 s on a lens with 1023 positions. With "fineStep: 5" a simulation with
 the lens behaviour measured on the Cosmo focuses in 4 s in all, not 8.
-
 ---
  src/ipa/libipa/af.cpp             | 17 ++++++++++++++---
  src/ipa/libipa/af.h               |  2 ++
@@ -3843,7 +3840,6 @@ its way back and started a new scan.
 A simulation with frames six periods late reproduced 330 and 315 before the
 change, and ends at 285 with it. The IPU3 path keeps its own coarse scan but
 shares the wait after the fine scan.
-
 ---
  src/ipa/libipa/af.cpp | 21 +++++++++++++++++----
  1 file changed, 17 insertions(+), 4 deletions(-)
