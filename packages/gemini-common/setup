@@ -36,9 +36,15 @@ def rows(path):
             yield line.split("\t")
 
 
-# The printed keys, by row, as the kernel numbers them: 1 to 0, Q to P, A to L and the one after,
-# Z to M and the full stop, and the comma beside the space bar.
-KEYS = [range(2, 12), range(16, 26), [*range(30, 39), 40], [*range(44, 51), 52], [51]]
+# The keys whose signs depend on the layout, as the kernel numbers them: 1 to 0, Q to P, A to L and
+# the one after, Z to M and the full stop, the comma, and Alt. setup.qml places them.
+KEYS = [*range(2, 12), *range(16, 26), *range(30, 39), 40, *range(44, 51), 52, 51, 56]
+# What is printed for keys that type nothing: pictures of noctalia-tabler.ttf.
+PICTURES = {"XF86AudioPrev": "\uf697", "XF86AudioNext": "\uf696", "XF86AudioPlay": "\uf691", "XF86AudioMute": "\ued16",
+            "XF86AudioLowerVolume": "\ueb4f\u2212", "XF86AudioRaiseVolume": "\ueb4f+", "XF86MonBrightnessDown": "\ueb7e\u2212",
+            "XF86MonBrightnessUp": "\ueb7e+", "XF86UWB": "\ueb6f", "XF86TopMenu": "\ueaba", "XF86TaskPane": "\ueef6",
+            "Print": "\ueaea", "XF86Option": "Sym"}
+PRINTED_BOTH = "{", "}", "\u30fc"
 # Accents wait for the next letter, so they have no character of their own.
 DEAD = {"acute": "\u00b4", "grave": "`", "circumflex": "^", "tilde": "~", "diaeresis": "\u00a8", "caron": "\u02c7",
         "cedilla": "\u00b8", "abovering": "\u00b0", "breve": "\u02d8", "ogonek": "\u02db", "doubleacute": "\u02dd",
@@ -46,7 +52,8 @@ DEAD = {"acute": "\u00b4", "grave": "`", "circumflex": "^", "tilde": "~", "diaer
 
 
 def signs(layout):
-    """What each key types, as rows of {code, groups: [[plain, Shift, Fn], ...]}, "" for what is no sign.
+    """What each key types, by its number: [[plain, Shift, Fn, both], ...], one for each alphabet, "" for no sign.
+    Of those with both, only the few that are printed are given.
 
     It is read from the keymap that will be loaded, so the picture is what the keys do."""
     xkb = ctypes.CDLL("libxkbcommon.so.0")
@@ -57,7 +64,12 @@ def signs(layout):
     keymap = ctypes.c_void_p(xkb.xkb_keymap_new_from_string(context, text, 1, 0))
     if not keymap:
         xkb.xkb_context_unref(context)
-        return []
+        return {}
+    pictures = PICTURES
+    if layout == "jp":      # its keys for one alphabet, the other, and the next
+        names = next(groups for code, _, *groups in rows(XKB / "layouts.tsv") if code == layout)
+        latin, kana = ("First", "Last") if names[0] == "English" else ("Last", "First")
+        pictures = PICTURES | {f"ISO_{latin}_Group": "\u82f1\u6570", f"ISO_{kana}_Group": "\u304b\u306a", "ISO_Next_Group": "\u534a\u89d2/\u5168\u89d2"}
 
     def sign(key, group, level):
         found = ctypes.POINTER(ctypes.c_uint32)()
@@ -67,20 +79,22 @@ def signs(layout):
         if not point:
             name = ctypes.create_string_buffer(64)
             xkb.xkb_keysym_get_name(found[0], name, 64)
-            return DEAD.get(name.value.decode().removeprefix("dead_"), "")
+            name = name.value.decode()
+            return DEAD.get(name.removeprefix("dead_"), "") or pictures.get(name, "")
         # The keys have hiragana, the keymap says katakana. The small ones are not printed.
         if 0x30a1 <= point <= 0x30f6:
             point -= 0x60
             if chr(point) in "\u3041\u3043\u3045\u3047\u3049\u3063\u3083\u3085\u3087":
                 return ""
+        if layout == "jp" and point == 0x2193:      # typed with Fn and U, but not printed there
+            return ""
         return chr(point) if chr(point).isprintable() and point != 0x20 else ""
 
-    rows_ = [[{"code": key, "groups": [[sign(key, group, level) for level in range(3)]
-                                       for group in range(xkb.xkb_keymap_num_layouts_for_key(keymap, key + 8))]}
-              for key in row] for row in KEYS]
+    found = {key: [[sign(key, group, level) for level in range(3)] + [both if (both := sign(key, group, 3)) in PRINTED_BOTH else ""]
+                   for group in range(xkb.xkb_keymap_num_layouts_for_key(keymap, key + 8))] for key in KEYS}
     xkb.xkb_keymap_unref(keymap)
     xkb.xkb_context_unref(context)
-    return rows_
+    return found
 
 
 class Setup(QObject):
@@ -116,7 +130,7 @@ class Setup(QObject):
             return json.dumps(signs(layout))
         except (OSError, AttributeError) as error:      # no picture; the choice works without it
             print(f"setup: no picture of {layout}: {error}", file=sys.stderr)
-            return "[]"
+            return "{}"
 
     @pyqtProperty(str, constant=True)
     def cities(self):

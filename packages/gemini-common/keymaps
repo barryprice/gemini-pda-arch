@@ -12,6 +12,17 @@ layouts=$1 xkb=$2 ckbcomp=$3 pkgdir=$4 work=$5
 # (the owner, 2026-11-08), where Gemian put XF86Tools, give Delete.
 # Some lines have F86AudioNext and F86AudioPlay, which are no keys: next track and play did nothing.
 sed -i 's/\([^X[:alnum:]_]\)F86\(Audio[A-Z]\)/\1XF86\2/g' "$layouts"
+# On the Cosmo's Japanese keys, Alt says to Latin letters and the comma to kana; the file has them the
+# other way round, as the Gemini's groups are. And three signs differ from the print once in kana.
+if [ "$xkb" = cosmo ]; then
+    sed -i -e '/^xkb_symbols "jp"/,/^};/ {
+        /key <AB08>/ s/ISO_First_Group/ISO_Last_Group/g
+        /key <LALT>/ s/ISO_Last_Group/ISO_First_Group/g
+        /key <AB07>.*Group2/ s/kana_comma/kana_conjunctive/
+        /key <AE02>.*Group2/ s/numbersign/grave/
+        /key <AE04>.*Group2/ s/EuroSign/yen/
+    }' "$layouts"
+fi
 install -Dm644 "$layouts" "$pkgdir/usr/share/xkeyboard-config-2/symbols/planet_vndr/$xkb"
 dir=$pkgdir/usr/share/gemini/xkb
 install -dm755 "$dir"

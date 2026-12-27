@@ -22,6 +22,40 @@ Rectangle {
     readonly property var layoutRow: layouts.find(l => l.code === layout) ?? layouts[0]
     readonly property bool twoAlphabets: layoutRow.groups.length === 2
     readonly property var keys: JSON.parse(setup.signs(layout))
+    // The keyboard as it is: each key's number and width, and a name for those that are the same in
+    // every layout.
+    readonly property var keyboard: {
+        const some = (from, to, width) => Array.from({ length: to - from + 1 }, (_, i) => [from + i, width])
+        return [
+            [[1, 44.5, "Esc"], ...some(2, 11, 44.5), [14, 48.5, "Del"]],
+            [[0, 14, "Dot"], ...some(16, 25, 47.6), [28, 48, "Enter"]],
+            [[15, 32, "Tab"], ...some(30, 38, 47.4), [40, 47.4], [28, 32, "Enter's lower half"]],
+            [[42, 47.4, "Shift"], ...some(44, 50, 47.4), [52, 47.4], [103, 47.4, "Up"], [54, 47.4, "Shift"]],
+            [[29, 47.4, "Ctrl"], [125, 47.4, "Fn"], [56, 47.4, "Alt"], [57, 201.6, "Space"], [51, 47.4], [105, 47.4, "Left"], [108, 47.4, "Down"], [106, 47.4, "Right"]]
+        ]
+    }
+    // What is printed on those keys: the sign, its middle as a part of the key's width and height, its
+    // size and its colour. Dim signs are only a print here, and known from the Cosmo alone.
+    readonly property var printed: {
+        const cosmo = setup.deviceShort === "Cosmo"
+        const only = (...signs) => cosmo ? signs : []
+        const arrow = (sign, fn) => [[sign, 0.5, 0.44, 16, ink], [fn, 0.5, 0.86, 10, accent]]
+        return {
+            "Esc": [["Esc", 0.5, 0.36, 13, ink], ...only(["On", 0.5, 0.64, 8, dim], ["Off", 0.5, 0.86, 8, dim])],
+            "Del": [["Del", 0.5, 0.26, 13, ink], ["\u2190", 0.5, 0.55, 14, ink], ...only(["\uf69e", 0.5, 0.86, 9, dim])],
+            "Dot": [["\u2022", 0.5, 0.48, 15, ink]],
+            "Enter": [["Enter", 0.5, 0.42, 13, ink]],
+            "Enter's lower half": only(["\ueb09", 0.5, 0.56, 10, dim], ["\uecf5", 0.5, 0.86, 10, dim]),
+            "Tab": [["Tab", 0.5, 0.38, 13, ink], ["Caps", 0.5, 0.86, 9, accent]],
+            "Shift": [["Shift", 0.5, 0.4, 13, ink]],
+            "Ctrl": [["Ctrl", 0.5, 0.4, 13, ink]],
+            "Fn": [["Fn", 0.5, 0.4, 13, ink], ...only(["\u25bd", 0.5, 0.72, 8, dim])],
+            "Alt": cosmo ? [["\uec08", 0.5, 0.3, 17, ink], ["Alt", 0.5, 0.6, 10, ink]] : [["Alt", 0.5, 0.4, 13, ink]],
+            "Space": [],
+            "Up": arrow("\u25b3", "PgUp"), "Down": arrow("\u25bd", "PgDn"),
+            "Left": arrow("\u25c1", "Home"), "Right": arrow("\u25b7", "End")
+        }
+    }
     property int pressed: 0             // the kernel's number of the key that is down, to light it up
     property var place: null            // the chosen row of setup.cities
     property string user: ""
@@ -138,29 +172,62 @@ Rectangle {
         }
         onClicked: root.error = ""
     }
-    component Sign: Text { color: root.ink; font.pixelSize: 15 }
-    // A key as it is printed: what it types alone or its capital letter, the sign with Shift above it,
-    // the one with Fn below it in blue, and the other alphabet on the right.
+    // A sign on a key, around its middle. Pictures are in the private range of the icon font, some with
+    // a minus or a plus after them.
+    component Sign: Row {
+        id: sign
+        property string text: ""
+        property real across: 0.5
+        property real down: 0.5
+        property real size: 14
+        property color ink: root.ink
+        readonly property bool picture: text >= "\ue000" && text < "\uf900"
+        visible: text !== ""
+        x: parent.width * across - width / 2; y: parent.height * down - height / 2
+        Text {
+            text: sign.picture ? sign.text[0] : sign.text; color: sign.ink; font.pixelSize: sign.size
+            font.family: sign.picture ? "noctalia-tabler" : Qt.application.font.family
+        }
+        Text { visible: text !== ""; text: sign.picture ? sign.text.slice(1) : ""; color: sign.ink; font.pixelSize: sign.size; anchors.verticalCenter: parent.verticalCenter }
+    }
+    // A key as it is printed: with two alphabets, a letter is at the upper left and the other alphabet's at
+    // the lower right; other keys have the sign at the left, and the one with Shift above it. The one with
+    // Fn is at the bottom, in blue. With one alphabet, all of them are in the middle.
     component KeyCap: Rectangle {
         id: cap
         property int code: 0
-        property var groups: []
-        readonly property var first: groups[0] ?? ["", "", ""]
-        readonly property var second: groups[1] ?? ["", "", ""]
+        property string name: ""        // for the keys that are the same in every layout
+        readonly property var none: ["", "", "", ""]
+        readonly property var groups: root.keys[code] ?? []
+        readonly property var first: groups[0] ?? none
+        readonly property var second: groups[1] ?? none
         readonly property bool letter: first[1] !== "" && first[0].toUpperCase() === first[1]
         readonly property bool other: second[0] !== "" && second[0] !== first[0]
-        width: 49; height: 54; radius: 6
-        color: root.pressed === code ? "#3b5679" : "#0f1115"
-        border.color: root.pressed === code ? root.accent : root.line
-        Sign { x: 7; y: cap.letter ? 5 : 17; text: cap.letter ? cap.first[1] : cap.first[0]; font.pixelSize: 16 }
-        Sign { x: 7; y: 1; visible: !cap.letter; text: cap.first[1]; font.pixelSize: 13 }
-        Sign { x: 7; y: 35; text: cap.first[2]; color: root.accent; font.pixelSize: 13 }
-        Sign { anchors { right: parent.right; rightMargin: 6 } y: 17; visible: cap.other; text: cap.second[0].toUpperCase(); color: "#e3c58a" }
-        Sign {
-            anchors { right: parent.right; rightMargin: 6 } y: 1; color: "#e3c58a"; font.pixelSize: 12
-            visible: cap.other && cap.second[1] !== cap.first[1] && cap.second[1].toUpperCase() !== cap.second[0].toUpperCase()
-            text: cap.second[1]
+        readonly property string otherShift: other && second[1] !== first[1] && second[1].toUpperCase() !== second[0].toUpperCase() ? second[1] : ""
+        height: 50; radius: 6
+        color: code && root.pressed === code ? "#3b5679" : "#0f1115"
+        border.color: code && root.pressed === code ? root.accent : root.line
+        Repeater {
+            model: root.printed[cap.name] ?? []
+            Sign { required property var modelData; text: modelData[0]; across: modelData[1]; down: modelData[2]; size: modelData[3]; ink: modelData[4] }
         }
+        Sign {
+            visible: cap.name === "" && text !== ""
+            text: cap.letter ? cap.first[1] : cap.first[0]; size: 16
+            across: cap.other ? 0.3 : 0.5; down: cap.letter ? cap.other ? 0.25 : 0.38 : 0.52
+        }
+        Sign { visible: cap.name === "" && !cap.letter && text !== ""; text: cap.first[1]; size: 12; across: cap.otherShift !== "" ? 0.3 : 0.5; down: 0.18 }
+        Sign { visible: cap.name === "" && cap.other; text: cap.second[0].toUpperCase(); ink: "#e3c58a"; size: 15; across: 0.69; down: cap.letter ? 0.54 : 0.52 }
+        Sign { visible: cap.name === "" && text !== ""; text: cap.otherShift; ink: "#e3c58a"; size: 12; across: 0.69; down: 0.2 }
+        Row {       // the sign for speaking, on the space key
+            visible: cap.name === "Space" && setup.deviceShort === "Cosmo"
+            x: (parent.width - width) / 2; y: 43 - height / 2; spacing: 1
+            Repeater {
+                model: [2, 5, 8, 5, 8, 5, 2]
+                Rectangle { required property int modelData; width: 1; height: modelData; color: root.dim; anchors.verticalCenter: parent.verticalCenter }
+            }
+        }
+        Sign { text: cap.first[2] + (cap.first[3] !== "" ? " " + cap.first[3] : ""); ink: root.accent; size: text.length > 4 ? 8 : text.length > 1 ? 10 : 12; down: 0.85 }
     }
     component Choices: ListView {
         Layout.fillWidth: true; Layout.fillHeight: true
@@ -186,7 +253,7 @@ Rectangle {
                 model: root.layouts
                 delegate: Choice {
                     required property var modelData
-                    text: modelData.name; note: modelData.before ? "as in Gemian" : ""; chosen: root.layout === modelData.code
+                    text: modelData.name; chosen: root.layout === modelData.code
                     onClicked: { root.choose(modelData.code); tryKeys.forceActiveFocus() }
                 }
             }
@@ -226,22 +293,33 @@ Rectangle {
             ColumnLayout {
                 spacing: 10
                 Column {
+                    id: keyboardPicture
                     Layout.fillWidth: true
-                    spacing: 5
+                    spacing: 4
                     Repeater {
-                        model: root.keys
+                        model: root.keyboard
                         Row {
                             id: keyRow
-                            required property var modelData
                             required property int index
-                            // The rows start where they do on the keyboard; the comma is beside the space bar.
-                            x: [0, 14, 26, 42, 316][index]
-                            spacing: 5
+                            x: index > 2 ? 11 : 0
+                            required property var modelData
+                            spacing: 4
                             Repeater {
                                 model: keyRow.modelData
-                                KeyCap { required property var modelData; code: modelData.code; groups: modelData.groups }
+                                KeyCap { required property var modelData; code: modelData[0]; width: modelData[1]; name: modelData[2] ?? "" }
                             }
                         }
+                    }
+                }
+                // Enter is one key, two rows high: this joins its halves.
+                Item {
+                    Layout.preferredHeight: 0
+                    Rectangle {
+                        x: 550; y: 97 - keyboardPicture.height - 10; width: 32; height: 18
+                        color: root.pressed === 28 ? "#3b5679" : "#0f1115"
+                        Rectangle { x: 31; width: 1; height: 18; color: root.pressed === 28 ? root.accent : root.line }
+                        Sign { text: "\uea7c"; size: 15; across: 0.5; down: 0.2 }
+                        Rectangle { y: 6; width: 1; height: 12; color: root.pressed === 28 ? root.accent : root.line }
                     }
                 }
                 Text {

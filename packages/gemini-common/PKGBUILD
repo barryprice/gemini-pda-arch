@@ -45,7 +45,7 @@ backup=('etc/iwd/main.conf' 'etc/vconsole.conf' 'etc/geoclue/conf.d/95-gemini.co
 conflicts=('power-profiles-daemon' 'tuned-ppd' 'gemini-base<100' 'cosmo-base<100')
 options=('!debug' '!strip')
 install=gemini-common.install
-source=(gemini-modules.service module-aliases gemini-audio.service display-boot gemini-display.service
+source=(user-realtime.conf gemini-modules.service module-aliases gemini-audio.service display-boot gemini-display.service
         gemini-wifi.service tmpfiles.conf 50-gemini-usb0.network 50-gemini-wlan.network iwd-main.conf
         logind.conf journald.conf vconsole.conf sudoers gemini-session@.service
         gemini-session-fallback@.service session-fallback modprobe-drm.conf umbriel.toml noctalia.toml
@@ -59,7 +59,7 @@ source=(gemini-modules.service module-aliases gemini-audio.service display-boot 
         verify-list gemini-verify-list.hook setup setup-apply setup.qml keys-kana.otf.base64 setup.toml setup-progress.c
         progress-page.c cache-warm gemini-cache-warm.service gemini-cache-record.service
         gemini-cache-warm.hook)
-sha256sums=(SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP
+sha256sums=(SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP
             SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP
             SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP
             SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP)
@@ -91,7 +91,7 @@ package() {
     install -Dm755 -t "$pkgdir/usr/lib/gemini" setup setup-apply setup-progress
     install -Dm644 -t "$pkgdir/usr/share/gemini/setup" progress-page.gz
     install -Dm644 setup.qml "$pkgdir/usr/share/gemini/setup/setup.qml"
-    # Hiragana for the picture of the Japanese keys, which the desktop's fonts don't have: 91 characters
+    # What is printed on the Japanese keys, which the desktop's fonts don't have: 97 characters
     # of M PLUS 1 (fonttools' pyftsubset, renamed as its licence asks when changed).
     install -Dm644 -t "$pkgdir/usr/share/gemini/setup" keys-kana.otf
     install -Dm644 setup.toml "$pkgdir/usr/share/gemini/setup/umbriel.toml"
@@ -106,6 +106,7 @@ package() {
     install -Dm644 hw-radio.conf "$pkgdir/usr/lib/systemd/system/gemini-hw@bluetooth.service.d/50-radio.conf"
     install -Dm644 modprobe-drm.conf \
         "$pkgdir/usr/lib/systemd/system/modprobe@drm.service.d/50-gemini.conf"
+    install -Dm644 user-realtime.conf "$pkgdir/usr/lib/systemd/system/user@.service.d/50-gemini-realtime.conf"
     install -Dm644 tmpfiles.conf "$pkgdir/usr/lib/tmpfiles.d/gemini.conf"
     install -Dm644 -t "$pkgdir/usr/lib/systemd/network" 50-gemini-usb0.network 50-gemini-wlan.network
     install -Dm644 logind.conf "$pkgdir/usr/lib/systemd/logind.conf.d/50-gemini.conf"
