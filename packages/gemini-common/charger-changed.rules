@@ -2,3 +2,6 @@
 # The charger came or went: the screen, sleep and CPU settings follow it (charger-changed).
 ACTION=="change", SUBSYSTEM=="power_supply", KERNEL=="bq25890-charger-*", \
   RUN+="/usr/lib/gemini/charger-changed $attr{online}"
+# The Cosmo's also tells what it is plugged into, which can be known a moment after the cable.
+ACTION=="change", SUBSYSTEM=="power_supply", KERNEL=="mt6370-charger", \
+  RUN+="/usr/lib/gemini/charger-changed '$attr{online} $attr{usb_type}'"

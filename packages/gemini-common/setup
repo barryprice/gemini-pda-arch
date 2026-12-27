@@ -7,6 +7,7 @@ in text. setup-apply does what the answers ask. "shown" tells firstboot that a p
 import json
 import os
 import pathlib
+import shlex
 import shutil
 import subprocess
 import sys
@@ -20,6 +21,8 @@ RUN = pathlib.Path("/run/gemini-setup")
 SHARE = pathlib.Path(os.environ.get("GEMINI_SETUP", "/usr/share/gemini/setup"))
 APPLY = os.environ.get("GEMINI_SETUP_APPLY", "/usr/lib/gemini/setup-apply")
 XKB = pathlib.Path("/usr/share/gemini/xkb")
+DEVICE = dict(word.split("=", 1) for word in shlex.split(pathlib.Path(os.environ.get(
+    "GEMINI_DEVICE", "/usr/share/gemini/device.conf")).read_text(), comments=True))
 ZONES = pathlib.Path("/usr/share/zoneinfo")
 FONT = "/usr/share/noctalia/assets/fonts/noctalia-tabler.ttf"
 
@@ -36,10 +39,18 @@ class Setup(QObject):
     def in_background(self, work):
         threading.Thread(target=work, daemon=True).start()
 
+    @pyqtProperty(str, constant=True)
+    def device(self):
+        return DEVICE["NAME"]
+
+    @pyqtProperty(str, constant=True)
+    def deviceShort(self):
+        return DEVICE["SHORT_NAME"]
+
     # Both lists as JSON: QML would ask for a list again at each row it reads.
     @pyqtProperty(str, constant=True)
     def layouts(self):
-        found = [{"code": code, "name": name.removeprefix("Gemini ").replace("ROI", "Ireland")} for code, name in rows(XKB / "layouts.tsv")]
+        found = [{"code": code, "name": name.removeprefix(DEVICE["SHORT_NAME"] + " ").replace("ROI", "Ireland")} for code, name in rows(XKB / "layouts.tsv")]
         # The English ones first, US at the top, since that is what is loaded.
         found.sort(key=lambda row: (row["code"] != "us", not row["name"].startswith("English"), row["name"]))
         return json.dumps(found)

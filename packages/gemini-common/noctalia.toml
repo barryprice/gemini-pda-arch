@@ -69,8 +69,7 @@ show_app_origin_indicator = false
 # backlight is a platform device with no link to the DSI connector, so Noctalia can't match
 # /sys/class/backlight/backlight to an output on its own; name it here. Noctalia writes
 # through logind's SetBrightness.
-[brightness.monitor.DSI-1]
-backlight_device = "backlight"
+# Its name differs between the devices, so it is in 05-gemini-device.toml.
 
 # The screen turns off when idle (owner, 2026-11-11: "10min if plugged, 2min if not"); no
 # lock. Noctalia's idle respects inhibitors, such as a playing video. One behavior has one

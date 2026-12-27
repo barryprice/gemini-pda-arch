@@ -1,0 +1,53 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# Puts a device's keyboard layouts into its package, for the PKGBUILDs of gemini-base and cosmo-base.
+# usage: keymaps LAYOUTS NAME CKBCOMP PKGDIR WORKDIR
+# LAYOUTS is Gemian's file of the layouts printed on the device's keys, NAME its name for xkeyboard-config.
+set -euo pipefail
+layouts=$1 xkb=$2 ckbcomp=$3 pkgdir=$4 work=$5
+# Gemian's layouts, and one complete keymap per layout as Gemian's planetgemini rules
+# composed it: pc + the layout + inet + the escape part. A complete keymap keeps the
+# two-group layouts (ru, gr, cz...) whole, which a layout(variant) selection does not.
+# Backspace erases backward; Shift+Backspace, as Gemian has it, and now Fn+Backspace
+# (the owner, 2026-11-08), where Gemian put XF86Tools, give Delete.
+install -Dm644 "$layouts" "$pkgdir/usr/share/xkeyboard-config-2/symbols/planet_vndr/$xkb"
+dir=$pkgdir/usr/share/gemini/xkb
+install -dm755 "$dir"
+awk '/^xkb_symbols "/ { v = $2; gsub(/"/, "", v) }
+     /name\[Group1\]/ && v != "" { n = $0; sub(/^[^"]*"/, "", n); sub(/".*$/, "", n); print v "\t" n; v = "" }' \
+    "$layouts" >"$dir/layouts.tsv"
+while IFS="$(printf '\t')" read -r layout _; do
+    printf '%s\n' 'xkb_keymap {' \
+        '	xkb_keycodes { include "evdev+aliases(qwerty)" };' \
+        '	xkb_types { include "complete" };' \
+        '	xkb_compat { include "complete" };' \
+        "	xkb_symbols {" \
+        "		include \"pc+planet_vndr/$xkb($layout)+inet(evdev)+planet_vndr/$xkb(escape)\"" \
+        '		key <BKSP> { [ BackSpace, Delete, Delete ] };' \
+        '	};' \
+        '};' >"$dir/$layout.xkb"
+done <"$dir/layouts.tsv"
+# The same composition for the console, so first boot, the console and Umbriel type
+# the same characters. ckbcomp reads the Gemini symbols from this build directory.
+# loadkeys -u -b parses each map as the Unicode console will, and fails the build
+# on a map it rejects.
+kmaps=$pkgdir/usr/share/kbd/keymaps/gemini inc=$work/xkbinc
+install -dm755 "$kmaps" "$inc/symbols/planet_vndr"
+cp "$layouts" "$inc/symbols/planet_vndr/$xkb"
+while IFS="$(printf '\t')" read -r layout _; do
+    perl "$ckbcomp" -I"$inc" -keycodes 'evdev+aliases(qwerty)' \
+        -symbols "pc+planet_vndr/$xkb($layout)+inet(evdev)+planet_vndr/$xkb(escape)" \
+        >"$work/gemini-$layout.map" 2>/dev/null
+    # Console switching without F-keys: Alt+Left/Right step, Ctrl+Alt+1 to 0 pick.
+    # Fn+Backspace deletes forward, as in the keymap files (the console's Delete is
+    # the backward erase, and Remove the forward delete).
+    {
+        printf 'altgr keycode 14 = Remove\n'
+        printf 'alt keycode 105 = Decr_Console\nalt keycode 106 = Incr_Console\n'
+        for n in 1 2 3 4 5 6 7 8 9 10; do
+            printf 'control alt keycode %d = Console_%d\n' $((n + 1)) "$n"
+        done
+    } >>"$work/gemini-$layout.map"
+    loadkeys -u -b "$work/gemini-$layout.map" >/dev/null 2>&1
+    gzip -9n <"$work/gemini-$layout.map" >"$kmaps/gemini-$layout.map.gz"
+done <"$dir/layouts.tsv"

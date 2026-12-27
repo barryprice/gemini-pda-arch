@@ -3,11 +3,11 @@
 # Pack the installer and sign a release, after build-packages.sh.
 # usage: card/sign-release.sh OUTPUT_DIR <SECRET_KEYS
 #   OUTPUT_DIR   what build-packages.sh made; the installer goes to OUTPUT_DIR/installer
-#   SECRET_KEYS  the armored GnuPG key of packages/gemini-base/gemini.gpg, then the PEM key of
+#   SECRET_KEYS  the armored GnuPG key of packages/gemini-common/gemini.gpg, then the PEM key of
 #                gemini-mldsa.pub, one after the other
 #
 # Two signatures, and the Gemini wants both: Ed25519, which pacman checks, and ML-DSA-87, which is
-# made for an age with quantum computers and which packages/gemini-base/verify-list checks.
+# made for an age with quantum computers and which packages/gemini-common/verify-list checks.
 # It needs gpg, python3 and OpenSSL 3.5 or later; OPENSSL=PROGRAM names another one than the host's.
 # The keys are read from standard input and held in memory only, while nothing else is built.
 set -euo pipefail
@@ -15,7 +15,7 @@ umask 022
 [ "$#" -eq 1 ] && [ -d "$1/repo" ] && [ ! -t 0 ] || { sed -n '4,7p' "$0" >&2; exit 2; }
 here=$(cd "$(dirname "$0")/.." && pwd)
 out=$(cd "$1" && pwd)
-base=$here/packages/gemini-base
+base=$here/packages/gemini-common
 fingerprint=$(cut -d: -f1 "$base/gemini-trusted")
 openssl=${OPENSSL:-openssl}
 

@@ -22,7 +22,10 @@ file=${XDG_CONFIG_HOME:-$HOME/.config}/noctalia/50-gemini-idle.toml
 # first; on the charger it doesn't. The charger chip says which: the battery's status still
 # reads Discharging for some seconds after a start on the charger, and on a weak one.
 suspend=
-if [ "$(cat /sys/class/power_supply/bq25890-charger-0/online 2>/dev/null)" != 1 ]; then
+COMPUTER_PROFILE=
+. /usr/share/gemini/device.conf
+supply=/sys/class/power_supply/$CHARGER
+if [ "$(cat "$supply/online" 2>/dev/null)" != 1 ]; then
     source=battery profile=balanced
     timeout=120
     suspend='
@@ -33,6 +36,11 @@ action = "suspend"
 lock_before_suspend = false'
 else
     source=charger profile=performance
+    # On a computer's port instead of a charger, for a device that asks for it (device.conf).
+    [ -z "$COMPUTER_PROFILE" ] || case $(cat "$supply/usb_type" 2>/dev/null) in
+    *"[DCP]"* | *"[CDP]"*) ;;
+    *) source=computer profile=$COMPUTER_PROFILE ;;
+    esac
     timeout=600
 fi
 state=${XDG_STATE_HOME:-$HOME/.local/state}/gemini/power-source

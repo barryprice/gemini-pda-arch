@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: MIT
 # At each login, from Umbriel's autostart. First, what is done once per user (owner, 2026-11-08). Each
 # step leaves its own marker; a failed step leaves none, so the next login tries again.
+. /usr/share/gemini/device.conf
 state=${XDG_STATE_HOME:-$HOME/.local/state}/gemini
 mkdir -p "$state"
 
@@ -68,10 +69,10 @@ fi
 
 # What to know about updates, at every login (owner, 2026-12-18): a kernel that could not be
 # written, and once a week, that the last full update is more than a week old. No timer and no
-# network, so it never wakes the Gemini.
+# network, so it never wakes the device.
 tell() {
     tries=0
-    until notify-send -a Gemini -i system-software-update "$1" "$2" 2>/dev/null || [ "$tries" -ge 20 ]; do
+    until notify-send -a "$SHORT_NAME" -i system-software-update "$1" "$2" 2>/dev/null || [ "$tries" -ge 20 ]; do
         sleep 1
         tries=$((tries + 1))
     done

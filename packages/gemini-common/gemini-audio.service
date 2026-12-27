@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: MIT
+[Unit]
+Description=Load the audio stack, quiet, routed to the headphones
+After=gemini-modules.service
+# The Gemini's sound driver, or the Cosmo's.
+ConditionPathExists=|/usr/lib/modules/%v/snd-soc-mt6797-afe.ko
+ConditionPathExists=|/usr/lib/modules/%v/snd-soc-mt8183-afe.ko
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/gemini/audio-start
+
+[Install]
+WantedBy=multi-user.target

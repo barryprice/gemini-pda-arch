@@ -145,8 +145,8 @@ and both signatures have to be right:
 
 | Key | Checked by | Fingerprint |
 | --- | --- | --- |
-| [Ed25519](packages/gemini-base/gemini.gpg) | `gpg` and `pacman`, which also want it on each package | `6E15 F2F8 8A6F 92C3 DA4F  FFD4 044B 6640 31D7 E6C8` |
-| [ML-DSA-87](packages/gemini-base/gemini-mldsa.pub), a post-quantum signature (FIPS 204) | OpenSSL 3.5 or later, through [verify-list](packages/gemini-base/verify-list) | SHA-256 of the key in DER form: `c21e23a9 5d2ea8ba de1d6607 e33f5707 bf23f6d9 ab38c120 9902fd5b 1e71f43a` |
+| [Ed25519](packages/gemini-common/gemini.gpg) | `gpg` and `pacman`, which also want it on each package | `6E15 F2F8 8A6F 92C3 DA4F  FFD4 044B 6640 31D7 E6C8` |
+| [ML-DSA-87](packages/gemini-common/gemini-mldsa.pub), a post-quantum signature (FIPS 204) | OpenSSL 3.5 or later, through [verify-list](packages/gemini-common/verify-list) | SHA-256 of the key in DER form: `c21e23a9 5d2ea8ba de1d6607 e33f5707 bf23f6d9 ab38c120 9902fd5b 1e71f43a` |
 
 There are two because `pacman` uses GnuPG, whose version in Arch has no post-quantum signatures. The
 installer checks both before it uses a package, and stops if one is missing or wrong. The installed system has
@@ -160,7 +160,7 @@ that `gpg` shows with the one above. `gpg` also warns that it doesn't know whose
 
 ```
 curl -fLO https://github.com/ixoo/gemini-pda-arch/releases/latest/download/gemini-installer.tar.gz.sig
-curl -fLO https://raw.githubusercontent.com/ixoo/gemini-pda-arch/main/packages/gemini-base/gemini.gpg
+curl -fLO https://raw.githubusercontent.com/ixoo/gemini-pda-arch/main/packages/gemini-common/gemini.gpg
 gpg --import gemini.gpg
 gpg --verify gemini-installer.tar.gz.sig
 ```
@@ -178,7 +178,7 @@ openssl pkeyutl -verify -pubin -inkey gemini-mldsa.pub -rawin \
 | Path | What it does |
 | --- | --- |
 | [install/](install) | What runs on the Gemini: the installer, the first start's package step, and the copy of the firmware from Gemian |
-| [packages/](packages) | Arch recipes: `gemini-base` (setup, power, desktop defaults), `linux-gemini` (the kernel, and its headers), `gemini-boot` (the boot image, which holds that kernel, and its writer), the GNSS daemon, the VA-API video driver, and patched Umbriel, Noctalia, libcamera, libplacebo and mpv. For the Cosmo: `cosmo-base`, `linux-cosmo`, `cosmo-boot`, `libcamera-mt6771` and `cosmo-modem` |
+| [packages/](packages) | Arch recipes: `gemini-common` (first start, power, desktop defaults, for both devices), `gemini-base` (the Gemini's own part of that), `linux-gemini` (the kernel, and its headers), `gemini-boot` (the boot image, which holds that kernel, and its writer), the GNSS daemon, the VA-API video driver, and patched Umbriel, Noctalia, libcamera, libplacebo and mpv. For the Cosmo: `cosmo-base`, `linux-cosmo`, `cosmo-boot`, `libcamera-mt6771` and `cosmo-modem` |
 | [card/](card) | Builds, signs and publishes the packages and the pacman repository; also a script that takes the firmware from Planet Computers' own download |
 | [image/](image) | Builds the boot image: a kernel, a device tree and a small system in memory that starts the card |
 | [image/release/](image/release) | The public version of that small system, from Alpine Linux packages |
@@ -233,7 +233,7 @@ All of it needs an arm64 Linux host.
    `OUTPUT/repo` is the pacman repository and `OUTPUT/sources` holds the sources of what is in it.
 2. `cat KEY.asc KEY.pem | card/sign-release.sh OUTPUT` packs the installer and signs it, the packages and
    their list, with your own Ed25519 and ML-DSA keys. First replace `gemini.gpg`, `gemini-trusted` and
-   `gemini-mldsa.pub` in `packages/gemini-base`, before step 1.
+   `gemini-mldsa.pub` in `packages/gemini-common`, before step 1.
 
 Each package also builds by itself with `makepkg` in its directory, except the `-boot` and `-base` ones, for
 which `build-packages.sh` adds files.

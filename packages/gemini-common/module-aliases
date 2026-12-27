@@ -1,0 +1,13 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# Drops the index by which the kernel and udev load modules by themselves (gemini-modules.service).
+# First it keeps the aliases that match device.conf's KEEP_ALIASES, for a kernel that has as modules what
+# the other one has built in.
+KEEP_ALIASES=
+. /usr/share/gemini/device.conf
+dir=/usr/lib/modules/$(uname -r)
+if [ -n "$KEEP_ALIASES" ]; then
+    mkdir -p /run/modprobe.d
+    grep -E "$KEEP_ALIASES" "$dir/modules.alias" >/run/modprobe.d/gemini-aliases.conf
+fi
+rm -f "$dir/modules.alias" "$dir/modules.alias.bin"

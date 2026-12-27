@@ -1,99 +1,59 @@
 # SPDX-License-Identifier: MIT
-# The Cosmo Communicator's boot-time setup for the Arch root: gemini-base's, with what the Cosmo's
-# hardware needs instead. A Cosmo is a Gemini with another chip (MT6771), a cover display and cameras:
-# the keyboard, the main screen and so the desktop are the same.
-# card/build-packages.sh stages gemini-base's files beside this recipe, its own recipe as
-# gemini-base.PKGBUILD, and then the files of this directory, which replace those of the same name.
-# Paths, units and the gemini command keep their names, so both devices share their scripts.
-if [ -e "${BASH_SOURCE[0]%/*}/gemini-base.PKGBUILD" ]; then
-    . "${BASH_SOURCE[0]%/*}/gemini-base.PKGBUILD"
-else
-    . "${BASH_SOURCE[0]%/*}/../gemini-base/PKGBUILD"
-fi
+# The Cosmo Communicator's own part of the setup of the Arch root: what depends on its hardware. The
+# rest is in gemini-common, whose scripts read device.conf.
+# Built by card/build-packages.sh, which stages gemini-common's keymaps here.
 pkgname=cosmo-base
-# The version is gemini-base's; _cosmorel counts the changes made here alone.
-_cosmorel=3
-pkgrel=$pkgrel.$_cosmorel
-pkgdesc='Cosmo Communicator boot-time setup: modules, audio, display, Wi-Fi country, first boot, Umbriel and Noctalia session'
-conflicts+=('gemini-base')
+pkgver=100
+pkgrel=1
+pkgdesc='Cosmo Communicator hardware setup: drivers, sound, CPU profiles, charger, sleep, keyboard layouts'
+arch=('any')
+url='https://github.com/ixoo/gemini-pda-arch'
 # The sound card's profile is from cosmo-linux618.
-license+=('BSD-3-Clause')
-
-# Video is decoded by the CPUs, as the MT6771's decoder has no driver here yet.
-_depends=()
-for _name in "${depends[@]}"; do
-    case $_name in
-    libva-v4l2-request-mt6797) ;;
-    libcamera-mt6797) _depends+=('libcamera-mt6771') ;;
-    *) _depends+=("$_name") ;;
-    esac
-done
-depends=("${_depends[@]}")
-
-# Gemian's layouts for the Cosmo, in a later commit than the Gemini's.
-_xkb=cosmo
+license=('MIT' 'custom:xkeyboard-config' 'BSD-3-Clause')
+# The keyboard layouts: Gemian's fork of xkeyboard-config, under xkeyboard-config's permissive
+# licence. Fetched pinned, never kept in this repository.
 _xkbrev=26f3fbce3d7a06ed3a5169bbc952afd5331aba94
-for _i in "${!source[@]}"; do
-    case ${source[_i]} in
-    layouts.xkb::*)
-        source[_i]="cosmo-layouts.xkb::https://raw.githubusercontent.com/gemian/xkeyboard-config/$_xkbrev/symbols/planet_vndr/cosmo"
-        sha256sums[_i]=d4b762a380517f9f923af72f159a88a6162206ca8b1a3bb6597e5cb71ada6156
-        ;;
-    esac
-done
-_added=(gemini-base.PKGBUILD bluetooth-address module-aliases cosmo.conf cosmo-modprobe.conf cosmo-system.conf cosmo-session.conf cosmo-gnss.conf)
-source+=("${_added[@]}")
-sha256sums+=("${_added[@]/*/SKIP}")
+# The console keymaps are converted from those layouts at build time by ckbcomp, from
+# Debian's console-setup (GPL-2.0-or-later), fetched pinned; it is not installed.
+_csver=1.216
+makedepends=('perl' 'kbd' 'xkeyboard-config')
+depends=('gemini-common>=100' 'libcamera-mt6771')
+conflicts=('gemini-base')
+options=('!debug' '!strip')
+source=(device.conf noctalia-device.toml audio-start display-start wifi-start sleep-radios hw-load
+        cpu-profile cpus-dark firmware-needs AGENTS.md keymaps HiFi.conf bluetooth-address cosmo.conf
+        cosmo-modprobe.conf cosmo-system.conf cosmo-modules.conf cosmo-session.conf cosmo-gnss.conf
+        "layouts.xkb::https://raw.githubusercontent.com/gemian/xkeyboard-config/${_xkbrev}/symbols/planet_vndr/cosmo"
+        "xkeyboard-config-COPYING::https://raw.githubusercontent.com/gemian/xkeyboard-config/${_xkbrev}/COPYING"
+        "ckbcomp-${_csver}::https://salsa.debian.org/installer-team/console-setup/-/raw/debian/${_csver}/Keyboard/ckbcomp")
+sha256sums=(SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP
+            'd4b762a380517f9f923af72f159a88a6162206ca8b1a3bb6597e5cb71ada6156'
+            '6ca90f4b67dced4062894d6d77f4cc39343df9e359fc12f5e5d3c89ef2a3ef6d'
+            '2a2c8d95973ad6b18d05a4667497d78e4bf97a0d69e4a1870750a19a2a75af6d')
 
-prepare() {
-    mv cosmo-layouts.xkb layouts.xkb
-    # The charger, the backlight and the names on the screen.
-    sed -i 's/bq25890-charger-[0*]/mt6370-charger/g' charger-changed.rules wifi-power-save wifi-power-save.rules idle-timeout
-    # A computer's USB port gives 500 mA, less than the Cosmo can use: the balanced profile there, and
-    # performance on a charger only. The port's kind can be known a moment after the cable.
-    sed -i -e 's/^    source=charger profile=performance$/&\n    case $(cat \/sys\/class\/power_supply\/mt6370-charger\/usb_type 2>\/dev\/null) in\n    *"[DCP]"* | *"[CDP]"*) ;;\n    *) source=computer profile=balanced ;;\n    esac/' idle-timeout
-    grep -q source=computer idle-timeout
-    sed -i "s/charger-changed \\\$attr{online}/charger-changed '\$attr{online} \$attr{usb_type}'/" charger-changed.rules
-    grep -q usb_type charger-changed.rules
-    sed -i 's/^backlight_device = "backlight"$/backlight_device = "mt6370-backlight"/' noctalia.toml
-    sed -i -e 's/Gemini PDA/Cosmo Communicator/g' -e 's/tested on one Gemini\./tested on one Cosmo./' setup.qml
-    sed -i -e 's/Gemini PDA/Cosmo Communicator/g' -e 's/^Gemini\. It can/Cosmo. It can/' \
-        -e 's/keeps gemini)/keeps cosmo)/' -e 's/host:-gemini}/host:-cosmo}/' firstboot
-    sed -i 's/removeprefix("Gemini ")/removeprefix("Cosmo ")/' setup
-    # Before the aliases go, it keeps some of them. Also before /dev/rfkill and others are made, for iwd.
-    sed -i -e 's/^Before=/&kmod-static-nodes.service /' -e 's|^ExecStart=/usr/bin/rm -f .*modules\.alias |ExecStart=/usr/lib/gemini/module-aliases\n&|' gemini-modules.service
-    grep -q module-aliases gemini-modules.service
-    # render: the camera's pictures are made on the GPU, also in a remote session.
-    sed -i -e 's/echo gemini >\/etc\/hostname/echo cosmo >\/etc\/hostname/' -e 's/-G wheel,video/-G wheel,video,render/' \
-        -e 's/ gemini-hw@fm\.service//' -e 's/Bluetooth or FM did/Bluetooth did/' setup-apply
-    sed -i 's/notify-send -a Gemini/notify-send -a Cosmo/' first-login
-    sed -i 's/snd-soc-mt6797-afe/snd-soc-mt8183-afe/' gemini-audio.service
-    sed -i 's,mediatek/mt6797/WIFI\.storage,WIFI_RAM_CODE_6759,; s/MT6797/MT6771/' gemini-wifi.service
-}
-
-eval "_gemini_$(declare -f package)"
 package() {
-    _gemini_package
-    local units="$pkgdir/usr/lib/systemd/system" group
-    # The Gemini's own: its FM radio, its deep idle state and big cores, the charge
-    # limit and the learned full charge of its battery drivers, its USB controller and its serial port.
-    rm "$units"/multi-user.target.wants/gemini-{hw@fm,sodi,battery-capacity,serial-console}.service \
-        "$units"/gemini-{sodi,big-cores,battery-capacity,serial-console}.service \
-        "$pkgdir"/usr/lib/udev/rules.d/{61-gemini-charge-limit,62-gemini-battery-capacity,60-gemini-usb-autosuspend}.rules \
-        "$pkgdir"/usr/lib/gemini/{charge-limit,battery-capacity,cmd/battery-calibrate} \
-        "$pkgdir"/usr/lib/modprobe.d/gemini-spm-sleep.conf "$pkgdir"/usr/lib/dri/panfrost_drv_video.so \
-        "$pkgdir"/usr/lib/modules-load.d/gemini.conf
-    rm -r "$units/gemini-hw@fm.service.d" "$pkgdir"/usr/share/alsa/ucm2/{conf.d/mt6797-mt6351,Gemini} \
-        "$pkgdir/usr/lib/firmware"
-    rmdir "$pkgdir"/usr/lib/{dri,modules-load.d}
+    local units=$pkgdir/usr/lib/systemd/system
+    # What gemini-common's scripts ask about the device, and run.
+    install -Dm644 -t "$pkgdir/usr/share/gemini" device.conf firmware-needs
+    install -Dm755 -t "$pkgdir/usr/lib/gemini" audio-start display-start wifi-start hw-load cpu-profile cpus-dark
+    install -Dm755 sleep-radios "$pkgdir/usr/lib/systemd/system-sleep/gemini-radios"
+    install -Dm644 noctalia-device.toml "$pkgdir/etc/skel/.config/noctalia/05-gemini-device.toml"
+    # What any agent on the device should know: the device, the gemini command and the rules that
+    # keep the eMMC and the boot partitions safe. first-login links it into each home.
+    install -Dm644 AGENTS.md "$pkgdir/usr/share/gemini/AGENTS.md"
+    bash keymaps layouts.xkb cosmo "ckbcomp-$_csver" "$pkgdir" "$srcdir"
+    install -Dm644 xkeyboard-config-COPYING "$pkgdir/usr/share/licenses/$pkgname/xkeyboard-config-COPYING"
+    install -dm755 "$units/multi-user.target.wants"
+    local group
     for group in lights cpubus; do
         ln -s ../gemini-hw@.service "$units/multi-user.target.wants/gemini-hw@$group.service"
     done
-    install -Dm755 -t "$pkgdir/usr/lib/gemini" bluetooth-address module-aliases
+    install -Dm755 bluetooth-address "$pkgdir/usr/lib/gemini/bluetooth-address"
     install -Dm644 cosmo.conf "$pkgdir/usr/share/alsa/ucm2/conf.d/cosmo/cosmo.conf"
     install -Dm644 HiFi.conf "$pkgdir/usr/share/alsa/ucm2/conf.d/cosmo/HiFi.conf"
     install -Dm644 cosmo-modprobe.conf "$pkgdir/usr/lib/modprobe.d/cosmo.conf"
     install -Dm644 cosmo-system.conf "$pkgdir/usr/lib/systemd/system.conf.d/50-cosmo.conf"
+    install -Dm644 cosmo-modules.conf "$units/gemini-modules.service.d/50-cosmo.conf"
     install -Dm644 cosmo-session.conf "$units/gemini-session@.service.d/50-cosmo.conf"
     install -Dm644 cosmo-session.conf "$units/gemini-firstboot.service.d/50-cosmo.conf"
     install -Dm644 cosmo-gnss.conf "$units/gnss-mt6797.service.d/50-cosmo.conf"

@@ -2,6 +2,20 @@
 
 What changed name, and what to do about it. The newest change comes first.
 
+## gemini-common, shared by the Gemini and the Cosmo: gemini-base 100
+
+What the two devices share of `gemini-base` is a package of its own, `gemini-common`. `gemini-base` keeps what
+depends on the Gemini's hardware, and needs it. `sudo pacman -Syu` installs it: there is nothing to do, and
+every path, unit and command keeps its name. pacman refuses the new `gemini-common` beside an older `gemini-base`,
+so update everything together.
+
+- **If you changed a file in `/etc`** that moved with it, such as `/etc/iwd/main.conf`, yours stays, and the
+  package's copy may appear beside it as `.pacnew`.
+- **In this repository** the shared files and the public keys moved from `packages/gemini-base` to
+  `packages/gemini-common`. Its scripts read the device's name, charger and radios from `device.conf`, in
+  `gemini-base` and `cosmo-base`.
+- Publish `gemini-common` and both `-base` packages in the same release.
+
 ## The `gemini` command: gemini-base 96 and gemini-boot 7.3.8-7
 
 The Gemini's own commands are now under one name, `gemini GROUP VERB`, so that people and agents find them

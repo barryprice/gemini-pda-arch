@@ -16,7 +16,7 @@ RemainAfterExit=yes
 ExecStart=/usr/bin/ln -sfn /usr/src/linux-%v /usr/lib/modules/%v/build
 ExecStart=/usr/bin/ln -sfn /usr/local/lib/modules/%v /usr/lib/modules/%v/updates
 ExecStart=/usr/bin/depmod -a
-ExecStart=/usr/bin/rm -f /usr/lib/modules/%v/modules.alias /usr/lib/modules/%v/modules.alias.bin
+ExecStart=/usr/lib/gemini/module-aliases
 
 [Install]
 WantedBy=sysinit.target

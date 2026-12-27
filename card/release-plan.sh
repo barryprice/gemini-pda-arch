@@ -13,7 +13,7 @@ trap 'rm -rf "$work"' EXIT
 get() { curl -fsSL --retry 6 --retry-all-errors -o "$2" "$url/${1##*/}"; }
 get SHA256SUMS "$work/SHA256SUMS"
 get SHA256SUMS.sig "$work/SHA256SUMS.sig"
-gpg -q --homedir "$work" --dearmor <"$here/packages/gemini-base/gemini.gpg" >"$work/key.gpg"
+gpg -q --homedir "$work" --dearmor <"$here/packages/gemini-common/gemini.gpg" >"$work/key.gpg"
 gpgv -q --keyring "$work/key.gpg" "$work/SHA256SUMS.sig" "$work/SHA256SUMS" 2>"$work/log" ||
 	{ cat "$work/log" >&2; echo "release-plan: the published SHA256SUMS is not signed by our key" >&2; exit 1; }
 

@@ -48,7 +48,7 @@ user, in their own words, asks for that exact action and has been told what it r
    calibration and Wi-Fi records, which cannot be replaced.
 2. **The boot partition is written only by `sudo gemini boot write`**, and only when the user asks for it.
    pacman runs it after a kernel update. It refuses below 30 % battery; don't work around that.
-3. **Don't remove** `gemini-base`, `gemini-boot`, `linux-gemini` or `gnss-mt6797d`, or replace them with
+3. **Don't remove** `gemini-common`, `gemini-base`, `gemini-boot`, `linux-gemini` or `gnss-mt6797d`, or replace them with
    Arch Linux ARM's packages of the same purpose.
 4. **Ask the user to run `sudo` commands.** `sudo` asks for their password. Never ask for the password, store
    it, or change `/etc/sudoers.d` to avoid it. Show the command and say what it does.

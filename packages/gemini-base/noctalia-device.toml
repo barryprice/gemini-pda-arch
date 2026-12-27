@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: MIT
+# The screen's backlight (00-gemini.toml says why it is named).
+[brightness.monitor.DSI-1]
+backlight_device = "backlight"

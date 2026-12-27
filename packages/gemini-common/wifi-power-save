@@ -7,7 +7,8 @@
 # the charger chip changes, which covers a cable pulled with the screen off, and when a
 # wireless device appears. Sets only what differs.
 # usage: wifi-power-save
-charger=/sys/class/power_supply/bq25890-charger-0/online
+. /usr/share/gemini/device.conf
+charger=/sys/class/power_supply/$CHARGER/online
 profile=/run/gemini/cpu-profile
 want=on
 [ "$(cat "$charger" 2>/dev/null)" = 1 ] && [ "$(cat "$profile" 2>/dev/null)" = performance ] && want=off

@@ -1,0 +1,185 @@
+# SPDX-License-Identifier: MIT
+# What the Gemini PDA and the Cosmo Communicator share of the setup of the Arch root. What differs
+# with the hardware is in gemini-base and cosmo-base, which need this one; its scripts read their
+# device.conf. Paths, units and the gemini command have the Gemini's name on both.
+pkgname=gemini-common
+pkgver=100
+pkgrel=1
+pkgdesc='Gemini PDA and Cosmo Communicator setup: first boot, Umbriel and Noctalia session, power, desktop defaults'
+arch=('aarch64')
+url='https://github.com/ixoo/gemini-pda-arch'
+license=('MIT')
+makedepends=('gcc' 'systemd-libs' 'pango' 'pkgconf' 'ttf-dejavu')
+# umbriel, noctalia, libplacebo and mpv are built
+# from the directories beside this one; the rest comes from Arch Linux ARM.
+depends=('kmod' 'openssl' 'alsa-utils' 'iwd' 'iw' 'wireless-regdb' 'sudo' 'umbriel' 'noctalia' 'upower' 'alsa-ucm-conf' 'pipewire' 'wireplumber' 'pipewire-pulse' 'pipewire-alsa' 'mesa' 'foot' 'ttf-dejavu'
+         'cpupower'
+         # first-login's notes.
+         'libnotify'
+         # Bluetooth: finish-root enables bluetooth.service with AutoEnable=false, so the
+         # radio stays off until the owner turns it on.
+         'bluez' 'bluez-utils'
+         # A browser (owner, 2026-11-08), with Qt's native Wayland platform.
+         'qutebrowser' 'qt6-wayland'
+         # The first start's pages.
+         'python-pyqt6' 'qt6-declarative'
+         # A media player (owner, 2026-11-08); mpv-mpris lets Noctalia's media controls and
+         # the Fn media keys drive it.
+         'mpv' 'mpv-mpris'
+         # gpsd, for the GNSS daemon's NMEA (finish-root adds gnss-mt6797d and enables
+         # gpsd.socket, so gpsdctl finds a running gpsd rather than starting its own).
+         'gpsd' 'geoclue')
+# Profiling and power analysis. The public kernel has no perf events or tracepoints; a kernel
+# with configs/gemini-a53-station-perf.fragment does.
+optdepends=('perf: profiling' 'trace-cmd: tracing' 'powertop: what wakes the CPUs')
+# The owner's sudo policy is theirs: an edited 10-gemini-wheel stays, and an upgrade puts the
+# package's copy beside it as .pacnew (owner's NOPASSWD was replaced by gemini-base 40 and 42).
+backup=('etc/iwd/main.conf' 'etc/vconsole.conf' 'etc/geoclue/conf.d/95-gemini.conf'
+        'etc/sudoers.d/10-gemini-wheel' 'etc/sudoers.d/20-gemini-cpus-dark' 'etc/gemini/battery-guard.conf'
+        'etc/UPower/UPower.conf.d/50-gemini.conf' 'etc/mpv/mpv.conf')
+# The -base packages held these files before 100.
+conflicts=('power-profiles-daemon' 'tuned-ppd' 'gemini-base<100' 'cosmo-base<100')
+options=('!debug' '!strip')
+install=gemini-common.install
+source=(gemini-modules.service module-aliases gemini-audio.service display-boot gemini-display.service
+        gemini-wifi.service tmpfiles.conf 50-gemini-usb0.network 50-gemini-wlan.network iwd-main.conf
+        logind.conf journald.conf vconsole.conf sudoers gemini-session@.service
+        gemini-session-fallback@.service session-fallback modprobe-drm.conf umbriel.toml noctalia.toml
+        firstboot gemini-firstboot.service umbriel-session first-login sleep.conf geoclue.conf
+        gemini-hw@.service hw-radio.conf gemini idle-timeout battery-guard battery-guard.conf
+        gemini-battery-guard.service upower.conf dma-heap.rules mpv.conf gemini-no-av1.user.js
+        noctalia-power.toml sudoers-cpus-dark lid-unplug lid-unplug.rules charger-changed
+        charger-changed.rules power-profiles.c gemini-power-profiles.service power-profiles.dbus-service
+        power-profiles.dbus-policy vconsole-setup.service upower-order.conf wifi-power-save
+        wifi-power-save.rules qutebrowser qt-location.c gemini.gpg gemini-trusted gemini-mldsa.pub
+        verify-list gemini-verify-list.hook setup setup-apply setup.qml setup.toml setup-progress.c
+        progress-page.c cache-warm gemini-cache-warm.service gemini-cache-record.service
+        gemini-cache-warm.hook)
+sha256sums=(SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP
+            SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP
+            SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP
+            SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP)
+
+build() {
+    gcc $CPPFLAGS $CFLAGS -Wall $LDFLAGS -o power-profiles power-profiles.c -lsystemd
+    gcc $CPPFLAGS $CFLAGS -Wall $LDFLAGS -shared -fPIC -o qt-location.so qt-location.c
+    gcc $CPPFLAGS $CFLAGS -Wall $LDFLAGS -o setup-progress setup-progress.c
+    gcc $CPPFLAGS $CFLAGS -Wall $LDFLAGS -o progress-page progress-page.c $(pkgconf --cflags --libs pangocairo)
+    ./progress-page | gzip -9n >progress-page.gz
+}
+
+package() {
+    local unit
+    # The key of this project's packages, for pacman-key --populate gemini.
+    install -Dm644 -t "$pkgdir/usr/share/pacman/keyrings" gemini.gpg gemini-trusted
+    # And its post-quantum key, which GnuPG has no use for, with the hook that checks it.
+    install -Dm644 -t "$pkgdir/usr/share/gemini" gemini-mldsa.pub
+    install -Dm755 -t "$pkgdir/usr/lib/gemini" verify-list
+    install -Dm644 gemini-verify-list.hook "$pkgdir/usr/share/libalpm/hooks/05-gemini-verify-list.hook"
+    for unit in gemini-modules.service gemini-audio.service gemini-display.service \
+        gemini-wifi.service gemini-session@.service gemini-session-fallback@.service \
+        gemini-firstboot.service; do
+        install -Dm644 "$unit" "$pkgdir/usr/lib/systemd/system/$unit"
+    done
+    install -Dm755 -t "$pkgdir/usr/lib/gemini" display-boot module-aliases firstboot
+    # The first start's questions as pages, and what their answers do.
+    install -Dm755 -t "$pkgdir/usr/lib/gemini" setup setup-apply setup-progress
+    install -Dm644 -t "$pkgdir/usr/share/gemini/setup" progress-page.gz
+    install -Dm644 setup.qml "$pkgdir/usr/share/gemini/setup/setup.qml"
+    install -Dm644 setup.toml "$pkgdir/usr/share/gemini/setup/umbriel.toml"
+    # The driver groups loaded at boot, enabled here so an upgrade enables them too.
+    install -Dm644 gemini-hw@.service "$pkgdir/usr/lib/systemd/system/gemini-hw@.service"
+    local group
+    install -dm755 "$pkgdir/usr/lib/systemd/system/multi-user.target.wants"
+    for group in gpu touch sensors camera bluetooth video; do
+        ln -s ../gemini-hw@.service \
+            "$pkgdir/usr/lib/systemd/system/multi-user.target.wants/gemini-hw@$group.service"
+    done
+    install -Dm644 hw-radio.conf "$pkgdir/usr/lib/systemd/system/gemini-hw@bluetooth.service.d/50-radio.conf"
+    install -Dm644 modprobe-drm.conf \
+        "$pkgdir/usr/lib/systemd/system/modprobe@drm.service.d/50-gemini.conf"
+    install -Dm644 tmpfiles.conf "$pkgdir/usr/lib/tmpfiles.d/gemini.conf"
+    install -Dm644 -t "$pkgdir/usr/lib/systemd/network" 50-gemini-usb0.network 50-gemini-wlan.network
+    install -Dm644 logind.conf "$pkgdir/usr/lib/systemd/logind.conf.d/50-gemini.conf"
+    install -Dm644 journald.conf "$pkgdir/usr/lib/systemd/journald.conf.d/50-gemini.conf"
+    install -Dm644 sleep.conf "$pkgdir/usr/lib/systemd/sleep.conf.d/50-gemini.conf"
+    install -Dm644 geoclue.conf "$pkgdir/etc/geoclue/conf.d/95-gemini.conf"
+    install -Dm644 iwd-main.conf "$pkgdir/etc/iwd/main.conf"
+    install -Dm644 vconsole.conf "$pkgdir/etc/vconsole.conf"
+    # sudo owns /etc/sudoers.d as 0750; a 0755 one here makes pacman warn on every install.
+    install -dm750 "$pkgdir/etc/sudoers.d"
+    install -m440 sudoers "$pkgdir/etc/sudoers.d/10-gemini-wheel"
+    install -m440 sudoers-cpus-dark "$pkgdir/etc/sudoers.d/20-gemini-cpus-dark"
+    install -Dm644 umbriel.toml "$pkgdir/etc/xdg/umbriel/config.toml"
+    # Noctalia reads only the user's config directory, so the default reaches each user
+    # through useradd -m at first boot.
+    install -Dm644 noctalia.toml "$pkgdir/etc/skel/.config/noctalia/00-gemini.toml"
+    install -Dm755 -t "$pkgdir/usr/lib/gemini" umbriel-session first-login session-fallback \
+        idle-timeout
+    # The gemini command, and its commands in /usr/lib/gemini/cmd, which other packages add to
+    # (the boot package's boot-write).
+    install -Dm755 gemini "$pkgdir/usr/bin/gemini"
+    # A voltage backstop for UPower's percentage policy, whose defaults stay (20/5/2 %), with
+    # a clean poweroff as its critical action.
+    install -Dm644 upower.conf "$pkgdir/etc/UPower/UPower.conf.d/50-gemini.conf"
+    install -Dm644 dma-heap.rules "$pkgdir/usr/lib/udev/rules.d/71-gemini-dma-heap.rules"
+    install -Dm644 mpv.conf "$pkgdir/etc/mpv/mpv.conf"
+    # qutebrowser: AV1 and 10-bit VP9 reported unsupported, so sites send what the decoder
+    # handles. first-login links it into each user's greasemonkey directory.
+    install -Dm755 qutebrowser "$pkgdir/usr/lib/gemini/bin/qutebrowser"
+    install -Dm755 qt-location.so "$pkgdir/usr/lib/gemini/qt-location.so"
+    install -Dm644 gemini-no-av1.user.js "$pkgdir/usr/share/gemini/qutebrowser/gemini-no-av1.user.js"
+    # Noctalia settings that cut wakeups on battery; first-login links them into each user's
+    # config directory, since Noctalia reads only that.
+    install -Dm644 noctalia-power.toml "$pkgdir/usr/share/gemini/noctalia/10-gemini-power.toml"
+    install -Dm755 battery-guard "$pkgdir/usr/lib/gemini/battery-guard"
+    install -Dm644 battery-guard.conf "$pkgdir/etc/gemini/battery-guard.conf"
+    install -Dm644 gemini-battery-guard.service "$pkgdir/usr/lib/systemd/system/gemini-battery-guard.service"
+    ln -s ../gemini-battery-guard.service \
+        "$pkgdir/usr/lib/systemd/system/multi-user.target.wants/gemini-battery-guard.service"
+    # The D-Bus service the desktop's power profile control talks to. It
+    # takes the bus name of power-profiles-daemon, which knows nothing of these CPUs, and runs the
+    # device's own cpu-profile.
+    install -Dm755 -t "$pkgdir/usr/lib/gemini" power-profiles
+    install -Dm644 gemini-power-profiles.service "$pkgdir/usr/lib/systemd/system/gemini-power-profiles.service"
+    install -Dm644 power-profiles.dbus-service \
+        "$pkgdir/usr/share/dbus-1/system-services/org.freedesktop.UPower.PowerProfiles.service"
+    install -Dm644 power-profiles.dbus-policy \
+        "$pkgdir/usr/share/dbus-1/system.d/org.freedesktop.UPower.PowerProfiles.conf"
+    # Wi-Fi power save, off in the performance profile on the charger.
+    install -Dm755 wifi-power-save "$pkgdir/usr/lib/gemini/wifi-power-save"
+    install -Dm644 wifi-power-save.rules "$pkgdir/usr/lib/udev/rules.d/64-gemini-wifi-power-save.rules"
+    # Suspend when the charger goes away with the lid closed.
+    install -Dm755 lid-unplug "$pkgdir/usr/lib/gemini/lid-unplug"
+    install -Dm644 lid-unplug.rules "$pkgdir/usr/lib/udev/rules.d/63-gemini-lid-unplug.rules"
+    # The screen, sleep and CPU settings follow the charger.
+    install -Dm755 charger-changed "$pkgdir/usr/lib/gemini/charger-changed"
+    install -Dm644 charger-changed.rules "$pkgdir/usr/lib/udev/rules.d/65-gemini-charger-changed.rules"
+    # Apps start faster after boot: what of /usr was in the page cache at shutdown is read back
+    # after login (owner, 2026-12-26). The pacman hook drops removed files from the list.
+    install -Dm755 cache-warm "$pkgdir/usr/lib/gemini/cache-warm"
+    install -Dm644 gemini-cache-record.service "$pkgdir/usr/lib/systemd/system/gemini-cache-record.service"
+    ln -s ../gemini-cache-record.service \
+        "$pkgdir/usr/lib/systemd/system/multi-user.target.wants/gemini-cache-record.service"
+    install -Dm644 gemini-cache-warm.service "$pkgdir/usr/lib/systemd/user/gemini-cache-warm.service"
+    install -dm755 "$pkgdir/usr/lib/systemd/user/graphical-session.target.wants"
+    ln -s ../gemini-cache-warm.service \
+        "$pkgdir/usr/lib/systemd/user/graphical-session.target.wants/gemini-cache-warm.service"
+    install -Dm644 gemini-cache-warm.hook "$pkgdir/usr/share/libalpm/hooks/90-gemini-cache-warm.hook"
+    # The internal UART powers down: no getty on it (systemd's generator starts one for every
+    # serial console).
+    ln -s /dev/null "$pkgdir/usr/lib/systemd/system/serial-getty@ttyS0.service"
+    # No saved rfkill state (owner, 2026-11-24): when the Wi-Fi driver restarts it replaces the
+    # phy, and systemd-rfkill dropped the queued unblock save on the removal and put a stale
+    # "blocked" on the new phy, which also carried into the next boot (75 min without Wi-Fi).
+    # An rfkill block no longer survives a reboot. systemd owns the units, so the masks are in
+    # /etc.
+    install -dm755 "$pkgdir/etc/systemd/system"
+    ln -s /dev/null "$pkgdir/etc/systemd/system/systemd-rfkill.service"
+    ln -s /dev/null "$pkgdir/etc/systemd/system/systemd-rfkill.socket"
+    install -Dm644 vconsole-setup.service "$pkgdir/etc/systemd/system/systemd-vconsole-setup.service"
+    # UPower starts with the boot: started on demand, it kept Noctalia waiting about 1.2 s.
+    install -Dm644 upower-order.conf "$pkgdir/usr/lib/systemd/system/upower.service.d/50-gemini.conf"
+    install -dm755 "$pkgdir/usr/lib/systemd/system/graphical.target.wants"
+    ln -s ../upower.service "$pkgdir/usr/lib/systemd/system/graphical.target.wants/upower.service"
+}

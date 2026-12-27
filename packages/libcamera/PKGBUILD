@@ -3,7 +3,7 @@
 # camera needs, with mt6797.patch: the simple pipeline takes the mt6797-seninf driver, and the
 # processor's image conversion takes MediaTek's 10-bit packing, and the sensor has its measured
 # black level, lens shading, colour matrix and neutral white balance. qutebrowser reaches the camera
-# through its V4L2 shim (packages/gemini-base/qutebrowser). It has its own name so that a system
+# through its V4L2 shim (packages/gemini-common/qutebrowser). It has its own name so that a system
 # update does not put Arch's back.
 pkgname=libcamera-mt6797
 pkgver=0.7.2

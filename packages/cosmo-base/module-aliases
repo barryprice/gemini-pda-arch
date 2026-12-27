@@ -1,8 +1,0 @@
-#!/bin/sh
-# SPDX-License-Identifier: MIT
-# Lets the kernel load some modules by itself: crypto, file systems and the like, which it asks for by
-# name, and what USB and Bluetooth devices need. On the Gemini those are built in; here they are
-# modules, and iwd does not start without them. The Cosmo's own parts are not among them: they load
-# only when a unit asks (gemini-modules.service, which runs this before it drops all aliases).
-mkdir -p /run/modprobe.d
-grep -E '^alias (usb:|hid:|[^:]*$)' "/usr/lib/modules/$(uname -r)/modules.alias" >/run/modprobe.d/cosmo.conf

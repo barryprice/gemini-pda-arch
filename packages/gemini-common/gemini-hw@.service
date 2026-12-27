@@ -4,7 +4,7 @@
 # Enabled per group by the package (multi-user.target.wants); a group's own drop-in
 # adds its ordering.
 [Unit]
-Description=Load the Gemini's %i drivers
+Description=Load this device's %i drivers
 After=gemini-modules.service gemini-display.service
 
 [Service]

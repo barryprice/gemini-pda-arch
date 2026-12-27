@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// The first start's pages, for the Gemini's 960x480 desktop: touch or keyboard. The answers
+// The first start's pages, for a 960x480 desktop: touch or keyboard. The answers
 // go to setup, which has setup-apply carry them out.
 import QtQuick
 import QtQuick.Controls.Basic
@@ -25,7 +25,7 @@ Rectangle {
     property bool finishing: false
 
     readonly property var pages: [
-        { icon: "", title: "Welcome", text: "Arch Linux on your Gemini PDA." },
+        { icon: "", title: "Welcome", text: "Arch Linux on your " + setup.device + "." },
         { icon: "", title: "Keyboard", text: "Choose the layout printed on your keys, then try it." },
         { icon: "", title: "Where you are", text: "This sets the clock, and the Wi-Fi rules of your country. If your city isn't listed, take the nearest one in your country." },
         { icon: "", title: "About you", text: "The password protects changes to your system. The desktop starts without asking for it." },
@@ -168,7 +168,7 @@ Rectangle {
                 Item { Layout.fillHeight: true }
                 Text {
                     Layout.fillWidth: true; wrapMode: Text.WordWrap; color: root.ink; font.pixelSize: 18; lineHeight: 1.45
-                    text: "This is unfinished software, and you use it at your own risk. It has been tested on one Gemini. It can lose your data, stop working or damage your device. It comes with no warranty and no promise of support."
+                    text: "This is unfinished software, and you use it at your own risk. It has been tested on one " + setup.deviceShort + ". It can lose your data, stop working or damage your device. It comes with no warranty and no promise of support."
                 }
                 Text {
                     Layout.fillWidth: true; wrapMode: Text.WordWrap; color: root.dim; font.pixelSize: 18; lineHeight: 1.45

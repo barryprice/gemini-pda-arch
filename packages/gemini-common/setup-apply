@@ -4,6 +4,7 @@
 # usage: setup-apply keyboard LAYOUT | keys | zone ZONE | country CC | user NAME <PASSWORD | finish NAME | starts
 # Each step can be done again: an interrupted first start asks everything again.
 set -eu
+. /usr/share/gemini/device.conf
 xkb=/usr/share/gemini/xkb
 case ${1:-} in
 keyboard)
@@ -27,8 +28,9 @@ country)
     echo "WIRELESS_REGDOM=\"$2\"" >/etc/conf.d/wireless-regdom
     # gemini-wifi already ran at boot with no country; a restart applies this one.
     systemctl restart gemini-wifi.service && systemctl start iwd.service || { echo "Wi-Fi did not start."; exit 1; }
-    # Bluetooth and FM skipped at boot for want of the connectivity firmware; load them now.
-    systemctl restart gemini-hw@bluetooth.service gemini-hw@fm.service || echo "Bluetooth or FM did not load."
+    # Bluetooth, and the Gemini's FM, skipped at boot for want of the connectivity firmware; load them now.
+    # shellcheck disable=SC2086 # one or more units
+    systemctl restart $RADIOS || echo "Not every radio loaded."
     ;;
 user)
     [[ "$2" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || { echo "Use lower case letters, digits, _ or -."; exit 1; }
@@ -36,15 +38,14 @@ user)
     if uid=$(id -u "$2" 2>/dev/null); then
         [ "$uid" -ge 1000 ] && [ "$uid" -lt 60000 ] || { echo "The system uses that name. Choose another."; exit 1; }
     else
-        # video: hardware video decoding, also from a remote session (dma-heap.rules).
-        useradd -m -G wheel,video "$2"
+        useradd -m -G "$USER_GROUPS" "$2"
     fi
     IFS= read -r password || [ -n "$password" ]
     printf '%s:%s\n' "$2" "$password" | chpasswd
     ;;
 finish)
     # Replaces the image's "alarm" (owner, 2026-11-08). nss-myhostname resolves it.
-    case $(cat /etc/hostname 2>/dev/null) in '' | alarm) echo gemini >/etc/hostname ;; esac
+    case $(cat /etc/hostname 2>/dev/null) in '' | alarm) echo "$HOST" >/etc/hostname ;; esac
     cat /etc/hostname >/proc/sys/kernel/hostname
     for unit in /etc/systemd/system/graphical.target.wants/gemini-session@*.service; do
         [ ! -L "$unit" ] || rm "$unit"

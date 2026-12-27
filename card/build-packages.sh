@@ -18,9 +18,10 @@ set -euo pipefail
 
 FINGERPRINT=68B3537F39A313B3E574D06777193F152BDBE6A6
 URL=http://os.archlinuxarm.org/os/ArchLinuxARM-aarch64-latest.tar.gz
-# In this order: mpv builds against libplacebo, gemini-boot holds linux-gemini, and gemini-base
-# depends on the rest. The Cosmo's four after the Gemini's: the other packages are for both.
-ALL=(umbriel noctalia libplacebo mpv libva-v4l2-request libcamera gnss-mt6797d linux-gemini gemini-boot gemini-base
+# In this order: mpv builds against libplacebo, gemini-boot holds linux-gemini, and the
+# -base packages depend on the rest. First what both devices take, then the Gemini's, then the Cosmo's.
+ALL=(umbriel noctalia libplacebo mpv gnss-mt6797d gemini-common
+     libva-v4l2-request libcamera linux-gemini gemini-boot gemini-base
      libcamera-mt6771 cosmo-modem linux-cosmo cosmo-boot cosmo-base)
 
 [ "$#" -ge 2 ] || { sed -n '5,8p' "$0" >&2; exit 2; }
@@ -93,13 +94,8 @@ for name in "${list[@]}"; do
 	mkdir -p "$build/src" "$build/out"
 	cp -R "$dir"/. "$build/src/"
 	case $name in
-	gemini-base) cp "$here/image/initramfs/audio-start" "$here/image/initramfs/display-start" "$build/src/" ;;
-	cosmo-base)
-		# Gemini's first, then the Cosmo's own over them (its PKGBUILD).
-		cp -R "$here"/packages/gemini-base/. "$build/src/"
-		mv "$build/src/PKGBUILD" "$build/src/gemini-base.PKGBUILD"
-		cp -R "$dir"/. "$build/src/"
-		;;
+	gemini-base) cp "$here"/image/initramfs/{audio-start,display-start} "$here"/packages/gemini-common/{keymaps,hw-radio.conf} "$build/src/" ;;
+	cosmo-base) cp "$here/packages/gemini-common/keymaps" "$build/src/" ;;
 	gemini-boot | cosmo-boot)
 		device=${name%-boot}
 		cp "$here"/packages/gemini-boot/{flash-boot,boot-write,boot-update,gemini-boot.hook} "$build/src/"
@@ -111,7 +107,7 @@ for name in "${list[@]}"; do
 	# The recipes are this repository's own, which makepkg sources anyway. Ours need each other
 	# only to run, apart from libplacebo, installed below.
 	# shellcheck disable=SC1091,SC2154 # sourced at run time; arrays the PKGBUILD defines
-	deps=$(cd "$dir" && . ./PKGBUILD && echo "${makedepends[*]:-}" && [[ "$name" = *-base ]] || echo "${depends[*]:-}")
+	deps=$(cd "$dir" && . ./PKGBUILD && echo "${makedepends[*]:-}" && [[ "$name" = *-base || "$name" = gemini-common ]] || echo "${depends[*]:-}")
 	# shellcheck disable=SC2086 # the dependency list splits on purpose
 	[ -z "${deps//[[:space:]]/}" ] || pac -S --needed --asdeps $deps
 	if [ "$name" = mpv ]; then

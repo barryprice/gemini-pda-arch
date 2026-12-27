@@ -7,6 +7,7 @@
 # The stock systemd-firstboot.service is masked, since it asks on the serial port.
 # A marker, not ConditionFirstBoot, so an interrupted run asks again next boot.
 set -u
+. /usr/share/gemini/device.conf
 state=/var/lib/gemini
 apply=/usr/lib/gemini/setup-apply
 # The boot is still going on, and systemd and the kernel write to this same screen: keep both
@@ -39,12 +40,12 @@ pages() {
 }
 if pages; then exit 0; fi
 printf '\033[H\033[2J\033[3J'
-cat <<'TEXT'
+cat <<TEXT
 
-Welcome to Arch Linux on the Gemini PDA.
+Welcome to Arch Linux on the $NAME.
 
 This is unfinished software. You use it at your own risk. It has been tested on one
-Gemini. It can lose your data, stop working or damage your device, and it comes with
+$SHORT_NAME. It can lose your data, stop working or damage your device, and it comes with
 no warranty and no promise of support. Don't rely on it for calls, alarms or anything
 important.
 
@@ -52,14 +53,14 @@ TEXT
 read -r -p "Press Enter to accept this and go on, or type off to switch off: " answer
 [ "$answer" != off ] || { systemctl poweroff; sleep 60; }
 echo
-# What cannot work without its file from the Gemini's own system (install/gemian-firmware).
+# What cannot work without its file from the device's own system (install/gemian-firmware).
 while IFS=: read -r what files; do
     for file in $files; do
         [ -e "/usr/lib/firmware/$file" ] || { echo "Without ${file##*/}: no $what."; break; }
     done
 done </usr/share/gemini/firmware-needs
 # The keyboard layout first, so everything typed after it, passwords included, types
-# the same here, on the console later and in Umbriel: one of Gemian's Gemini layouts,
+# the same here, on the console later and in Umbriel: one of Gemian's layouts for this device,
 # loaded on this console at once and kept for the console and for Umbriel. Two-group
 # layouts switch groups with both Shift keys together.
 layouts=/usr/share/gemini/xkb/layouts.tsv
@@ -77,8 +78,8 @@ done
 systemd-firstboot --prompt-timezone ||
     echo "No time zone set; set one later with: timedatectl set-timezone ZONE"
 while :; do
-    read -r -p "Hostname (empty keeps gemini): " host
-    host=${host:-gemini}
+    read -r -p "Hostname (empty keeps $HOST): " host
+    host=${host:-$HOST}
     [[ "$host" =~ ^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$ ]] && break
     echo "Use letters, digits and -, not at either end, up to 63 characters."
 done

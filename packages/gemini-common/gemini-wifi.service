@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: MIT
+[Unit]
+Description=Set the Wi-Fi country, then start the Wi-Fi
+After=gemini-modules.service
+Before=iwd.service
+# What the Gemini's Wi-Fi cannot do without, or the Cosmo's.
+ConditionPathExists=|/usr/lib/firmware/mediatek/mt6797/WIFI.storage
+ConditionPathExists=|/usr/lib/firmware/WIFI_RAM_CODE_6759
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/gemini/wifi-start
+
+[Install]
+WantedBy=multi-user.target
