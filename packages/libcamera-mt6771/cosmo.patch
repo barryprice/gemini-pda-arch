@@ -4597,3 +4597,483 @@ index 03cd481..5a71c14 100644
  	if (ret < 0)
  		return -EINVAL;
  
+From 8c585c2dca778ce2c04f9e871b767ddd4d45ae77 Mon Sep 17 00:00:00 2001
+From: Julien Etienne <julien.etienne@gmail.com>
+Date: Sun, 27 Dec 2026 02:40:47 +0000
+Subject: [PATCH 101/102] v4l2: Offer 24-bit RGB made from the 32-bit formats
+
+The GPU-based software ISP outputs 32-bit RGB only. Chromium, and so
+qutebrowser, does not take 32-bit formats from a V4L2 device and finds no
+usable camera.
+
+When a camera offers no 24-bit RGB but a 32-bit format with the same component
+order, offer V4L2_PIX_FMT_RGB24 too and drop the unused byte in place when the
+application dequeues a buffer.
+---
+ src/v4l2/v4l2_camera.cpp       |   5 ++
+ src/v4l2/v4l2_camera.h         |   1 +
+ src/v4l2/v4l2_camera_proxy.cpp | 134 ++++++++++++++++++++++++++++-----
+ src/v4l2/v4l2_camera_proxy.h   |  10 ++-
+ 4 files changed, 132 insertions(+), 18 deletions(-)
+
+diff --git a/src/v4l2/v4l2_camera.cpp b/src/v4l2/v4l2_camera.cpp
+index 412ab4e..83f2a3f 100644
+--- a/src/v4l2/v4l2_camera.cpp
++++ b/src/v4l2/v4l2_camera.cpp
+@@ -198,6 +198,11 @@ int V4L2Camera::getBufferFd(unsigned int index)
+ 	return buffers[index]->planes()[0].fd.get();
+ }
+ 
++FrameBuffer *V4L2Camera::getBuffer(unsigned int index)
++{
++	return bufferAllocator_->buffers(config_->at(0).stream())[index].get();
++}
++
+ int V4L2Camera::streamOn()
+ {
+ 	if (isRunning_)
+diff --git a/src/v4l2/v4l2_camera.h b/src/v4l2/v4l2_camera.h
+index 3d09ae7..80d13af 100644
+--- a/src/v4l2/v4l2_camera.h
++++ b/src/v4l2/v4l2_camera.h
+@@ -57,6 +57,7 @@ public:
+ 	int allocBuffers(unsigned int count);
+ 	void freeBuffers();
+ 	int getBufferFd(unsigned int index);
++	libcamera::FrameBuffer *getBuffer(unsigned int index);
+ 
+ 	int streamOn();
+ 	int streamOff();
+diff --git a/src/v4l2/v4l2_camera_proxy.cpp b/src/v4l2/v4l2_camera_proxy.cpp
+index 9a489b4..cb95d8c 100644
+--- a/src/v4l2/v4l2_camera_proxy.cpp
++++ b/src/v4l2/v4l2_camera_proxy.cpp
+@@ -27,6 +27,8 @@
+ #include <libcamera/controls.h>
+ #include <libcamera/formats.h>
+ 
++#include "libcamera/internal/dma_buf_allocator.h"
++#include "libcamera/internal/mapped_framebuffer.h"
+ #include "libcamera/internal/v4l2_pixelformat.h"
+ 
+ #include "v4l2_camera.h"
+@@ -66,10 +68,27 @@ static PixelFormat toPixelFormat(V4L2PixelFormat format)
+ 	return swapRgb24(format.toPixelFormat());
+ }
+ 
++static bool isRgb24(uint32_t format)
++{
++	return format == V4L2_PIX_FMT_RGB24;
++}
++
++/*
++ * The GPU-based software ISP outputs 32-bit RGB only, which some applications
++ * don't take from a webcam. V4L2_PIX_FMT_RGB24 is then offered as well, and made
++ * from the 32-bit format with the same component order.
++ */
++static PixelFormat rgb24Source()
++{
++	return toPixelFormat(V4L2PixelFormat(V4L2_PIX_FMT_RGB24)) == formats::RGB888
++		       ? formats::XRGB8888
++		       : formats::XBGR8888;
++}
++
+ V4L2CameraProxy::V4L2CameraProxy(unsigned int index,
+ 				 std::shared_ptr<Camera> camera)
+ 	: refcount_(0), index_(index), bufferCount_(0), currentBuf_(0),
+-	  vcam_(std::make_unique<V4L2Camera>(camera)), owner_(nullptr)
++	  convertRgb24_(false), vcam_(std::make_unique<V4L2Camera>(camera)), owner_(nullptr)
+ {
+ 	querycap(camera);
+ }
+@@ -123,6 +142,7 @@ void V4L2CameraProxy::close(V4L2CameraFile *file)
+ 	if (--refcount_ > 0)
+ 		return;
+ 
++	converters_.clear();
+ 	vcam_->close();
+ }
+ 
+@@ -205,7 +225,66 @@ bool V4L2CameraProxy::validateMemoryType(uint32_t memory)
+ 	return memory == V4L2_MEMORY_MMAP;
+ }
+ 
+-void V4L2CameraProxy::setFmtFromConfig(const StreamConfiguration &streamConfig)
++bool V4L2CameraProxy::needsRgb24Conversion() const
++{
++	const std::vector<PixelFormat> formats = streamConfig_.formats().pixelformats();
++	auto offered = [&](PixelFormat format) {
++		return std::find(formats.begin(), formats.end(), format) != formats.end();
++	};
++
++	return !offered(toPixelFormat(V4L2PixelFormat(V4L2_PIX_FMT_RGB24))) &&
++	       offered(rgb24Source());
++}
++
++PixelFormat V4L2CameraProxy::cameraFormat(uint32_t v4l2Format) const
++{
++	if (isRgb24(v4l2Format) && needsRgb24Conversion())
++		return rgb24Source();
++
++	return toPixelFormat(V4L2PixelFormat(v4l2Format));
++}
++
++/* Drop the unused byte of every pixel, in place: the result never overtakes the source. */
++void V4L2CameraProxy::convertToRgb24(unsigned int index)
++{
++	if (converters_.size() <= index)
++		converters_.resize(bufferCount_);
++
++	std::unique_ptr<MappedFrameBuffer> &map = converters_[index];
++	if (!map)
++		map = std::make_unique<MappedFrameBuffer>(vcam_->getBuffer(index),
++							  MappedFrameBuffer::MapFlag::ReadWrite);
++	if (!map->isValid()) {
++		LOG(V4L2Compat, Error) << "Failed to map buffer " << index;
++		buffers_[index].flags |= V4L2_BUF_FLAG_ERROR;
++		return;
++	}
++
++	DmaSyncer sync(vcam_->getBuffer(index)->planes()[0].fd);
++
++	const unsigned int width = v4l2PixFormat_.width;
++	const uint8_t *src = map->planes()[0].data();
++	uint8_t *dst = map->planes()[0].data();
++	std::vector<uint8_t> line(width * 4);
++
++	for (unsigned int y = 0; y < v4l2PixFormat_.height; y++) {
++		memcpy(line.data(), src, line.size());
++
++		const uint8_t *in = line.data();
++		uint8_t *out = dst;
++		for (unsigned int x = 0; x < width; x++, in += 4, out += 3) {
++			out[0] = in[0];
++			out[1] = in[1];
++			out[2] = in[2];
++		}
++
++		src += streamConfig_.stride;
++		dst += v4l2PixFormat_.bytesperline;
++	}
++}
++
++void V4L2CameraProxy::setFmtFromConfig(const StreamConfiguration &streamConfig,
++				       bool rgb24)
+ {
+ 	const Size &size = streamConfig.size;
+ 
+@@ -221,7 +300,14 @@ void V4L2CameraProxy::setFmtFromConfig(const StreamConfiguration &streamConfig)
+ 	v4l2PixFormat_.quantization = V4L2_QUANTIZATION_DEFAULT;
+ 	v4l2PixFormat_.xfer_func    = V4L2_XFER_FUNC_DEFAULT;
+ 
+-	sizeimage_ = streamConfig.frameSize;
++	convertRgb24_ = rgb24 && streamConfig.pixelFormat == rgb24Source();
++	if (convertRgb24_) {
++		v4l2PixFormat_.pixelformat = V4L2_PIX_FMT_RGB24;
++		v4l2PixFormat_.bytesperline = size.width * 3;
++		v4l2PixFormat_.sizeimage = v4l2PixFormat_.bytesperline * size.height;
++	}
++
++	sizeimage_ = v4l2PixFormat_.sizeimage;
+ 
+ 	const ControlInfoMap &controls = vcam_->controlInfo();
+ 	const auto &it = controls.find(&controls::FrameDurationLimits);
+@@ -312,8 +398,7 @@ int V4L2CameraProxy::vidioc_enum_framesizes(V4L2CameraFile *file, struct v4l2_fr
+ 	LOG(V4L2Compat, Debug)
+ 		<< "[" << file->description() << "] " << __func__ << "()";
+ 
+-	V4L2PixelFormat v4l2Format = V4L2PixelFormat(arg->pixel_format);
+-	PixelFormat format = toPixelFormat(v4l2Format);
++	PixelFormat format = cameraFormat(arg->pixel_format);
+ 	/*
+ 	 * \todo This might need to be expanded as few pipeline handlers
+ 	 * report StreamFormats.
+@@ -336,11 +421,14 @@ int V4L2CameraProxy::vidioc_enum_fmt(V4L2CameraFile *file, struct v4l2_fmtdesc *
+ 	LOG(V4L2Compat, Debug)
+ 		<< "[" << file->description() << "] " << __func__ << "()";
+ 
+-	if (!validateBufferType(arg->type) ||
+-	    arg->index >= streamConfig_.formats().pixelformats().size())
++	std::vector<PixelFormat> pixelFormats = streamConfig_.formats().pixelformats();
++	if (needsRgb24Conversion())
++		pixelFormats.push_back(toPixelFormat(V4L2PixelFormat(V4L2_PIX_FMT_RGB24)));
++
++	if (!validateBufferType(arg->type) || arg->index >= pixelFormats.size())
+ 		return -EINVAL;
+ 
+-	PixelFormat format = streamConfig_.formats().pixelformats()[arg->index];
++	PixelFormat format = pixelFormats[arg->index];
+ 	V4L2PixelFormat v4l2Format = fromPixelFormat(format);
+ 
+ 	arg->flags = format == formats::MJPEG ? V4L2_FMT_FLAG_COMPRESSED : 0;
+@@ -369,8 +457,8 @@ int V4L2CameraProxy::vidioc_g_fmt(V4L2CameraFile *file, struct v4l2_format *arg)
+ 
+ int V4L2CameraProxy::tryFormat(struct v4l2_format *arg)
+ {
+-	V4L2PixelFormat v4l2Format = V4L2PixelFormat(arg->fmt.pix.pixelformat);
+-	PixelFormat format = toPixelFormat(v4l2Format);
++	const bool rgb24 = isRgb24(arg->fmt.pix.pixelformat) && needsRgb24Conversion();
++	PixelFormat format = cameraFormat(arg->fmt.pix.pixelformat);
+ 	Size size(arg->fmt.pix.width, arg->fmt.pix.height);
+ 
+ 	StreamConfiguration config;
+@@ -388,6 +476,11 @@ int V4L2CameraProxy::tryFormat(struct v4l2_format *arg)
+ 	arg->fmt.pix.field        = V4L2_FIELD_NONE;
+ 	arg->fmt.pix.bytesperline = config.stride;
+ 	arg->fmt.pix.sizeimage    = config.frameSize;
++	if (rgb24 && config.pixelFormat == format) {
++		arg->fmt.pix.pixelformat = V4L2_PIX_FMT_RGB24;
++		arg->fmt.pix.bytesperline = config.size.width * 3;
++		arg->fmt.pix.sizeimage = arg->fmt.pix.bytesperline * config.size.height;
++	}
+ 	arg->fmt.pix.colorspace   = V4L2_COLORSPACE_SRGB;
+ 	arg->fmt.pix.priv         = V4L2_PIX_FMT_PRIV_MAGIC;
+ 	arg->fmt.pix.ycbcr_enc    = V4L2_YCBCR_ENC_DEFAULT;
+@@ -417,13 +510,13 @@ int V4L2CameraProxy::vidioc_s_fmt(V4L2CameraFile *file, struct v4l2_format *arg)
+ 		return ret;
+ 
+ 	Size size(arg->fmt.pix.width, arg->fmt.pix.height);
+-	V4L2PixelFormat v4l2Format = V4L2PixelFormat(arg->fmt.pix.pixelformat);
+-	ret = vcam_->configure(&streamConfig_, size, toPixelFormat(v4l2Format),
+-			       bufferCount_);
++	const bool rgb24 = isRgb24(arg->fmt.pix.pixelformat) && needsRgb24Conversion();
++	ret = vcam_->configure(&streamConfig_, size,
++			       cameraFormat(arg->fmt.pix.pixelformat), bufferCount_);
+ 	if (ret < 0)
+ 		return -EINVAL;
+ 
+-	setFmtFromConfig(streamConfig_);
++	setFmtFromConfig(streamConfig_, rgb24);
+ 
+ 	return 0;
+ }
+@@ -519,6 +612,7 @@ int V4L2CameraProxy::vidioc_s_input(V4L2CameraFile *file, int *arg)
+ 
+ void V4L2CameraProxy::freeBuffers()
+ {
++	converters_.clear();
+ 	vcam_->freeBuffers();
+ 	buffers_.clear();
+ 	bufferCount_ = 0;
+@@ -563,13 +657,13 @@ int V4L2CameraProxy::vidioc_reqbufs(V4L2CameraFile *file, struct v4l2_requestbuf
+ 		freeBuffers();
+ 
+ 	Size size(v4l2PixFormat_.width, v4l2PixFormat_.height);
+-	V4L2PixelFormat v4l2Format = V4L2PixelFormat(v4l2PixFormat_.pixelformat);
++	const bool rgb24 = convertRgb24_;
+ 	int ret = vcam_->configure(&streamConfig_, size,
+-				   toPixelFormat(v4l2Format), arg->count);
++				   cameraFormat(v4l2PixFormat_.pixelformat), arg->count);
+ 	if (ret < 0)
+ 		return -EINVAL;
+ 
+-	setFmtFromConfig(streamConfig_);
++	setFmtFromConfig(streamConfig_, rgb24);
+ 
+ 	arg->count = streamConfig_.bufferCount;
+ 	bufferCount_ = arg->count;
+@@ -721,6 +815,12 @@ int V4L2CameraProxy::vidioc_dqbuf(V4L2CameraFile *file, struct v4l2_buffer *arg,
+ 
+ 	struct v4l2_buffer &buf = buffers_[currentBuf_];
+ 
++	if (convertRgb24_) {
++		if (!(buf.flags & V4L2_BUF_FLAG_ERROR))
++			convertToRgb24(currentBuf_);
++		buf.bytesused = sizeimage_;
++	}
++
+ 	buf.flags &= ~(V4L2_BUF_FLAG_QUEUED | V4L2_BUF_FLAG_DONE);
+ 	buf.length = sizeimage_;
+ 	*arg = buf;
+diff --git a/src/v4l2/v4l2_camera_proxy.h b/src/v4l2/v4l2_camera_proxy.h
+index 5aa352c..a892daa 100644
+--- a/src/v4l2/v4l2_camera_proxy.h
++++ b/src/v4l2/v4l2_camera_proxy.h
+@@ -18,6 +18,8 @@
+ 
+ #include <libcamera/camera.h>
+ 
++#include "libcamera/internal/mapped_framebuffer.h"
++
+ #include "v4l2_camera.h"
+ 
+ class V4L2CameraFile;
+@@ -40,7 +42,11 @@ public:
+ private:
+ 	bool validateBufferType(uint32_t type);
+ 	bool validateMemoryType(uint32_t memory);
+-	void setFmtFromConfig(const libcamera::StreamConfiguration &streamConfig);
++	void setFmtFromConfig(const libcamera::StreamConfiguration &streamConfig,
++			      bool rgb24 = false);
++	bool needsRgb24Conversion() const;
++	libcamera::PixelFormat cameraFormat(uint32_t v4l2Format) const;
++	void convertToRgb24(unsigned int index);
+ 	void querycap(std::shared_ptr<libcamera::Camera> camera);
+ 	int tryFormat(struct v4l2_format *arg);
+ 	enum v4l2_priority maxPriority();
+@@ -83,6 +89,7 @@ private:
+ 	unsigned int bufferCount_;
+ 	unsigned int currentBuf_;
+ 	unsigned int sizeimage_;
++	bool convertRgb24_;
+ 
+ 	struct v4l2_capability capabilities_;
+ 	struct v4l2_pix_format v4l2PixFormat_;
+@@ -90,6 +97,7 @@ private:
+ 
+ 	std::vector<struct v4l2_buffer> buffers_;
+ 	std::map<void *, unsigned int> mmaps_;
++	std::vector<std::unique_ptr<libcamera::MappedFrameBuffer>> converters_;
+ 
+ 	std::set<V4L2CameraFile *> files_;
+ 
+From fe240c95c04ee06933caceb27e3942c55738e477 Mon Sep 17 00:00:00 2001
+From: Julien Etienne <julien.etienne@gmail.com>
+Date: Sun, 27 Dec 2026 02:41:03 +0000
+Subject: [PATCH 102/102] v4l2: Tell cameras that share a capture node apart
+
+Cameras behind the same capture node all report it, and only the first could
+be opened. Let the node stand for the front camera, and a link to it called
+video_rear for the rear one, which a udev rule can make. Name the cameras by
+their location and model instead of their device tree path.
+---
+ src/v4l2/v4l2_camera_proxy.cpp   | 19 ++++++++++++++++++-
+ src/v4l2/v4l2_compat_manager.cpp | 27 ++++++++++++++++++++++-----
+ src/v4l2/v4l2_compat_manager.h   |  3 ++-
+ 3 files changed, 42 insertions(+), 7 deletions(-)
+
+diff --git a/src/v4l2/v4l2_camera_proxy.cpp b/src/v4l2/v4l2_camera_proxy.cpp
+index cb95d8c..0f978f6 100644
+--- a/src/v4l2/v4l2_camera_proxy.cpp
++++ b/src/v4l2/v4l2_camera_proxy.cpp
+@@ -26,6 +26,7 @@
+ #include <libcamera/control_ids.h>
+ #include <libcamera/controls.h>
+ #include <libcamera/formats.h>
++#include <libcamera/property_ids.h>
+ 
+ #include "libcamera/internal/dma_buf_allocator.h"
+ #include "libcamera/internal/mapped_framebuffer.h"
+@@ -68,6 +69,22 @@ static PixelFormat toPixelFormat(V4L2PixelFormat format)
+ 	return swapRgb24(format.toPixelFormat());
+ }
+ 
++/* The camera's ID is a long device tree path; applications show this name to people. */
++static std::string cameraName(const std::shared_ptr<Camera> &camera)
++{
++	const std::string model{ camera->properties().get(properties::Model).value_or("") };
++	const auto location = camera->properties().get(properties::Location);
++
++	if (model.empty() || !location)
++		return camera->id();
++	if (*location == properties::LocationFront)
++		return "Front camera (" + model + ")";
++	if (*location == properties::LocationBack)
++		return "Rear camera (" + model + ")";
++
++	return model;
++}
++
+ static bool isRgb24(uint32_t format)
+ {
+ 	return format == V4L2_PIX_FMT_RGB24;
+@@ -340,7 +357,7 @@ void V4L2CameraProxy::querycap(std::shared_ptr<Camera> camera)
+ 
+ 	utils::strlcpy(reinterpret_cast<char *>(capabilities_.driver), driver.c_str(),
+ 		       sizeof(capabilities_.driver));
+-	utils::strlcpy(reinterpret_cast<char *>(capabilities_.card), camera->id().c_str(),
++	utils::strlcpy(reinterpret_cast<char *>(capabilities_.card), cameraName(camera).c_str(),
+ 		       sizeof(capabilities_.card));
+ 	utils::strlcpy(reinterpret_cast<char *>(capabilities_.bus_info), bus_info.c_str(),
+ 		       sizeof(capabilities_.bus_info));
+diff --git a/src/v4l2/v4l2_compat_manager.cpp b/src/v4l2/v4l2_compat_manager.cpp
+index b07f865..78de2b7 100644
+--- a/src/v4l2/v4l2_compat_manager.cpp
++++ b/src/v4l2/v4l2_compat_manager.cpp
+@@ -100,7 +100,7 @@ std::shared_ptr<V4L2CameraFile> V4L2CompatManager::cameraFile(int fd)
+ 	return file->second;
+ }
+ 
+-int V4L2CompatManager::getCameraIndex(int fd)
++int V4L2CompatManager::getCameraIndex(int fd, const std::string &path)
+ {
+ 	struct stat statbuf;
+ 	int ret = fstat(fd, &statbuf);
+@@ -109,6 +109,17 @@ int V4L2CompatManager::getCameraIndex(int fd)
+ 
+ 	const dev_t devnum = statbuf.st_rdev;
+ 
++	/*
++	 * Cameras that share their capture node are told apart by location. The
++	 * node itself stands for the front camera, as webcams go, and a link to
++	 * it called video_rear for the rear one.
++	 */
++	const std::string_view suffix = "/video_rear";
++	const bool rear = path.size() >= suffix.size() &&
++			  path.compare(path.size() - suffix.size(), suffix.size(), suffix) == 0;
++	const int32_t wanted = rear ? properties::LocationBack : properties::LocationFront;
++	int found = -1;
++
+ 	/*
+ 	 * Iterate each known camera and identify if it reports this nodes
+ 	 * device number in its list of SystemDevices.
+@@ -122,7 +133,7 @@ int V4L2CompatManager::getCameraIndex(int fd)
+ 		/*
+ 		 * While there may be multiple cameras that could reference the
+ 		 * same device node, we take a first match as a best effort for
+-		 * now.
++		 * now if none is in the wanted location.
+ 		 *
+ 		 * \todo Each camera can be accessed through any of the video
+ 		 * device nodes that it uses. This may confuse applications.
+@@ -133,12 +144,18 @@ int V4L2CompatManager::getCameraIndex(int fd)
+ 		 * by intercepting additional calls to the C library.
+ 		 */
+ 		for (const int64_t dev : devices) {
+-			if (dev == static_cast<int64_t>(devnum))
++			if (dev != static_cast<int64_t>(devnum))
++				continue;
++
++			if (camera->properties().get(properties::Location) == wanted)
+ 				return index;
++
++			if (found < 0)
++				found = index;
+ 		}
+ 	}
+ 
+-	return -1;
++	return found;
+ }
+ 
+ int V4L2CompatManager::openat(int dirfd, const char *path, int oflag, mode_t mode)
+@@ -156,7 +173,7 @@ int V4L2CompatManager::openat(int dirfd, const char *path, int oflag, mode_t mod
+ 	if (!cm_)
+ 		start();
+ 
+-	ret = getCameraIndex(fd);
++	ret = getCameraIndex(fd, path);
+ 	if (ret < 0) {
+ 		LOG(V4L2Compat, Debug) << "No camera found for " << path;
+ 		return fd;
+diff --git a/src/v4l2/v4l2_compat_manager.h b/src/v4l2/v4l2_compat_manager.h
+index 13673d6..12c9d9b 100644
+--- a/src/v4l2/v4l2_compat_manager.h
++++ b/src/v4l2/v4l2_compat_manager.h
+@@ -10,6 +10,7 @@
+ #include <fcntl.h>
+ #include <map>
+ #include <memory>
++#include <string>
+ #include <sys/types.h>
+ #include <vector>
+ 
+@@ -56,7 +57,7 @@ private:
+ 	~V4L2CompatManager();
+ 
+ 	int start();
+-	int getCameraIndex(int fd);
++	int getCameraIndex(int fd, const std::string &path);
+ 	std::shared_ptr<V4L2CameraFile> cameraFile(int fd);
+ 
+ 	FileOperations fops_;

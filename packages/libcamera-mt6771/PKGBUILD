@@ -7,7 +7,7 @@
 # cosmo-communicator-mainline; change them there.
 pkgname=libcamera-mt6771
 pkgver=0.8.0
-pkgrel=1
+pkgrel=2
 _commit=df8e348d64b4932a0676256ed24f0da3ee9438bc
 pkgdesc='Camera support library, with the Cosmo Communicator cameras'
 arch=('aarch64')

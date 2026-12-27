@@ -1,2 +1,4 @@
 # libcamera's software image processor takes its picture buffers from the DMA heaps; without this only root can use the cameras.
 SUBSYSTEM=="dma_heap", GROUP="video", MODE="0660", TAG+="uaccess"
+# Both cameras use one capture node. The browser's webcam shim opens the front camera for the node itself and the rear one for this link.
+SUBSYSTEM=="video4linux", ATTR{name}=="*camsv*", SYMLINK+="video_rear"
