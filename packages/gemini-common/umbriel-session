@@ -55,8 +55,16 @@ export UMBRIEL_XKB_KEYMAP_FILE="/usr/share/gemini/xkb/${layout:-us}.xkb"
 # shellcheck disable=SC2086 # one or more packages
 [ -z "${needed:-}" ] || [ -z "$(pacman -T $needed)" ] || LANG=C.UTF-8
 export LANG="${LANG:-C.UTF-8}"
-# X11 programs reach the input method by this; Wayland's need nothing.
+# The setup may have asked for typing by the printed kana, which is Mozc's setting 40; Mozc's own
+# window changes it later. Written here, because Mozc reads its settings as soon as a program needs it.
+state=${XDG_STATE_HOME:-$HOME/.local/state}/gemini mozc=${XDG_CONFIG_HOME:-$HOME/.config}/mozc
+if [ "$(cat /var/lib/gemini/japanese-keys 2>/dev/null)" = kana ] && [ ! -e "$state/japanese-keys" ]; then
+    mkdir -p "$state" "$mozc" && { [ -e "$mozc/config1.db" ] || printf '\300\002\001' >"$mozc/config1.db"; } &&
+        touch "$state/japanese-keys"
+fi
+# X11 programs and Qt's reach the input method by these; other Wayland programs need nothing.
 [ ! -x /usr/bin/fcitx5 ] || export XMODIFIERS=@im=fcitx
+[ ! -e /usr/lib/qt6/plugins/platforminputcontexts/libfcitx5platforminputcontextplugin.so ] || export QT_IM_MODULE=fcitx
 # The login's user bus, as niri --session used; a private one only if it is missing.
 if [ -S "${XDG_RUNTIME_DIR:-/nonexistent}/bus" ]; then
     export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"

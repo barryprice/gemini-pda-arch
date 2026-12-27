@@ -150,14 +150,12 @@ private:
                 event.setRawKey(fcitx::Key(static_cast<fcitx::KeySym>(found->second.ascii), states, raw.code()));
             } else if (raw.sym() == FcitxKey_prolongedsound) {      // Mozc has the hyphen for it
                 event.setRawKey(fcitx::Key(FcitxKey_minus, raw.states(), raw.code()));
-            } else if (raw.isKeyPad() || !fn) {
-                return;
             } else {
                 type(event, found->second.text);
             }
             return;
         }
-        if (kana && fn && (raw.isSimple() || raw.sym() == FcitxKey_yen)) {
+        if (kana && fn && ((raw.sym() > FcitxKey_space && raw.sym() <= FcitxKey_asciitilde) || raw.sym() == FcitxKey_yen)) {
             type(event, fcitx::Key::keySymToUTF8(raw.sym()));
         }
     }

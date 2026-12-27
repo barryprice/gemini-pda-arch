@@ -1,7 +1,7 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT
 # What the first start's answers do, for its pages (setup) and its text version (firstboot).
-# usage: setup-apply language CODE | keyboard LAYOUT | japanese latin|kana | keys | zone ZONE | country CC | user NAME <PASSWORD | finish NAME | starts
+# usage: setup-apply language CODE | keyboard LAYOUT | japanese latin|kana | keys | zone ZONE | country CC | user NAME <PASSWORD | needs | finish NAME | starts
 # Each step can be done again: an interrupted first start asks everything again.
 set -eu
 . /usr/share/gemini/device.conf
@@ -22,8 +22,21 @@ language)
     fi
     ;;
 japanese)
-    # How Mozc takes the keys; first-login tells it.
+    # How Mozc takes the keys; umbriel-session tells it.
     case $2 in latin | kana) echo "$2" >/var/lib/gemini/japanese-keys ;; *) exit 2 ;; esac
+    ;;
+needs)
+    # What the language or the keyboard needs, if gemini-install has not put it on the card.
+    language=$(cat /var/lib/gemini/language 2>/dev/null || echo en)
+    layout=$(sed -n 's/^KEYMAP=gemini-//p' /etc/vconsole.conf)
+    packages=$(awk -F '\t' -v code="$language" -v layout="$layout" \
+        '!/^#/ && $5 != "" && ($1 == code || $4 == layout) { printf "%s ", $5 }' "$languages")
+    rm -f /var/lib/gemini/language-packages
+    # shellcheck disable=SC2086 # one or more packages
+    if [ -n "$packages" ] && [ -n "$(pacman -T $packages)" ]; then
+        echo "$packages" >/var/lib/gemini/language-packages
+        systemctl enable -q gemini-language.service
+    fi
     ;;
 keyboard)
     [[ "$2" =~ ^[a-z_-]+$ ]] && [ -e "$xkb/$2.xkb" ] || { echo "There is no layout $2."; exit 1; }
@@ -65,17 +78,7 @@ finish)
     # Replaces the image's "alarm" (owner, 2026-11-08). nss-myhostname resolves it.
     case $(cat /etc/hostname 2>/dev/null) in '' | alarm) echo "$HOST" >/etc/hostname ;; esac
     cat /etc/hostname >/proc/sys/kernel/hostname
-    # What the language or the keyboard needs, if gemini-install has not put it on the card.
-    language=$(cat /var/lib/gemini/language 2>/dev/null || echo en)
-    layout=$(sed -n 's/^KEYMAP=gemini-//p' /etc/vconsole.conf)
-    packages=$(awk -F '\t' -v code="$language" -v layout="$layout" \
-        '!/^#/ && $5 != "" && ($1 == code || $4 == layout) { printf "%s ", $5 }' "$languages")
-    rm -f /var/lib/gemini/language-packages
-    # shellcheck disable=SC2086 # one or more packages
-    if [ -n "$packages" ] && [ -n "$(pacman -T $packages)" ]; then
-        echo "$packages" >/var/lib/gemini/language-packages
-        systemctl enable -q gemini-language.service
-    fi
+    "$0" needs
     exec 9>/run/gemini-setup.locale
     flock 9
     [ ! -r /etc/locale.conf ] || systemctl set-environment "$(grep -m 1 '^LANG=' /etc/locale.conf)"

@@ -67,13 +67,7 @@ if [ ! -e "$state/agents-linked" ]; then
     fi
 fi
 
-# The input method, if there is one: gemini-japanese brings fcitx5 with Mozc. The setup may have asked
-# for typing by the printed kana, which is Mozc's setting 40; Mozc's own window changes it later.
-mozc=${XDG_CONFIG_HOME:-$HOME/.config}/mozc
-if [ "$(cat /var/lib/gemini/japanese-keys 2>/dev/null)" = kana ] && [ ! -e "$state/japanese-keys" ]; then
-    mkdir -p "$mozc" && { [ -e "$mozc/config1.db" ] || printf '\300\002\001' >"$mozc/config1.db"; } &&
-        touch "$state/japanese-keys"
-fi
+# The input method, if there is one: gemini-japanese brings fcitx5 with Mozc.
 input_method() { [ -x /usr/bin/fcitx5 ] && fcitx5 -d >/dev/null 2>&1; }
 # The clock's date in the order of the language.
 words=/usr/share/gemini/noctalia/20-gemini-${LANG%%_*}.toml

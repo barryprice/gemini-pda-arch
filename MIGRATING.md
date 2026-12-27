@@ -20,8 +20,8 @@ so update everything together.
 - **`layouts.tsv`** in `/usr/share/gemini/xkb` has two more columns for a layout with two alphabets, and names
   it after the language that is not English. The codes are the same.
 - **Japanese keyboard** (`jp`): the keys always type Latin letters now, and both Shift keys together no longer
-  change to plain kana, which could not become kanji. For Japanese, install `gemini-japanese`: `sudo pacman -Syu
-  gemini-japanese`, then leave the desktop and come back. Fn with かな starts Japanese, Fn with 英数 ends it, and
+  change to plain kana, which could not become kanji. For Japanese, update, run `sudo pacman -S
+  gemini-japanese`, and restart. `sudo gemini language set ja` also puts the desktop in Japanese. Fn with かな starts Japanese, Fn with 英数 ends it, and
   Fn with 半角/全角 switches. Letters are read as romaji; for the kana printed on the keys, choose kana input in
   Mozc's settings (`/usr/lib/mozc/mozc_tool --mode=config_dialog`).
 - **Power profile**: a computer's port that calls itself CDP no longer counts as a wall charger, where the

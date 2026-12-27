@@ -10,8 +10,10 @@ pkgdesc='Japanese input and font for the Gemini PDA and the Cosmo Communicator'
 arch=('aarch64')
 url='https://github.com/ixoo/gemini-pda-arch'
 license=('MIT')
-# Qt, GTK and foot speak Wayland's text input themselves, so fcitx5-qt and fcitx5-gtk aren't needed.
-depends=('gemini-common' 'fcitx5' 'fcitx5-mozc' 'fontconfig' 'adobe-source-han-sans-jp-fonts')
+# GTK and foot speak Wayland's text input themselves. So does Qt, but Qt 6.12.1 misses a page's text
+# field that gets the focus after its window did (fixed in Qt's development version), so qutebrowser
+# needs fcitx5-qt; umbriel-session turns it on.
+depends=('gemini-common' 'fcitx5' 'fcitx5-mozc' 'fcitx5-qt' 'fontconfig' 'adobe-source-han-sans-jp-fonts')
 makedepends=('gcc' 'fcitx5' 'pkgconf')
 options=('!debug')
 source=(kana.cpp geminikana.conf profile config xcb.conf classicui.conf 69-gemini-japanese.conf)

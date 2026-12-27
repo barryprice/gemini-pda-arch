@@ -178,7 +178,7 @@ openssl pkeyutl -verify -pubin -inkey gemini-mldsa.pub -rawin \
 | Path | What it does |
 | --- | --- |
 | [install/](install) | What runs on the Gemini: the installer, the first start's package step, and the copy of the firmware from Gemian |
-| [packages/](packages) | Arch recipes: `gemini-common` (first start, power, desktop defaults, for both devices), `gemini-base` (the Gemini's own part of that), `linux-gemini` (the kernel, and its headers), `gemini-boot` (the boot image, which holds that kernel, and its writer), the GNSS daemon, the VA-API video driver, and patched Umbriel, Noctalia, libcamera, libplacebo and mpv. For the Cosmo: `cosmo-base`, `linux-cosmo`, `cosmo-boot` and `cosmo-modem` |
+| [packages/](packages) | Arch recipes: `gemini-common` (first start, power, desktop defaults, for both devices), `gemini-japanese` (Japanese typing and font, installed when Japanese or its keyboard is chosen), `gemini-base` (the Gemini's own part of that), `linux-gemini` (the kernel, and its headers), `gemini-boot` (the boot image, which holds that kernel, and its writer), the GNSS daemon, the VA-API video driver, and patched Umbriel, Noctalia, libcamera, libplacebo and mpv. For the Cosmo: `cosmo-base`, `linux-cosmo`, `cosmo-boot` and `cosmo-modem` |
 | [card/](card) | Builds, signs and publishes the packages and the pacman repository; also a script that takes the firmware from Planet Computers' own download |
 | [image/](image) | Builds the boot image: a kernel, a device tree and a small system in memory that starts the card |
 | [image/release/](image/release) | The public version of that small system, from Alpine Linux packages |

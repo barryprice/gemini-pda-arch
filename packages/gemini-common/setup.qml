@@ -383,6 +383,7 @@ Rectangle {
                     // Wayland's numbers are the kernel's plus 8.
                     Keys.onPressed: event => { root.pressed = event.nativeScanCode - 8; event.accepted = false }
                     Keys.onReleased: event => { root.pressed = 0; event.accepted = false }
+                    onActiveFocusChanged: root.pressed = 0
                 }
             }
 

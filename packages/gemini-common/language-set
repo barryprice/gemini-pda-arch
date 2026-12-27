@@ -1,0 +1,24 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# gemini-summary: Choose the language of the desktop, and how Japanese is typed
+# gemini-usage: sudo gemini language set en|ja [latin|kana]
+# Installed as /usr/lib/gemini/cmd/language-set. It does what the first start's pages do, and installs
+# what the language needs: for Japanese a font and an input method. The second word is for Japanese: by
+# Latin letters, or by the kana printed on the keys; it counts for a user whose Mozc has no settings yet.
+set -euo pipefail
+apply=/usr/lib/gemini/setup-apply list=/var/lib/gemini/language-packages
+[ "$(id -u)" = 0 ] || { echo "Run it as root: sudo gemini language set ${1:-ja}" >&2; exit 2; }
+if [ "$#" = 0 ]; then
+    awk -F '\t' '!/^#/ { print "  " $1 "  " $2 }' /usr/share/gemini/languages.tsv
+    exit 0
+fi
+"$apply" language "$1"
+[ -z "${2:-}" ] || "$apply" japanese "$2"
+"$apply" needs
+if [ -s "$list" ]; then
+    systemctl disable -q gemini-language.service
+    read -ra packages <"$list"
+    pacman -S --needed "${packages[@]}" || { echo "Try: sudo pacman -Syu ${packages[*]}" >&2; exit 1; }
+    rm "$list"
+fi
+echo "Restart to use it everywhere."
