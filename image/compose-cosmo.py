@@ -26,9 +26,11 @@ NAME = 'cosmo-arch'
 # and the regulators that the bootloader left on for hardware without a driver yet. pd_ignore_unused
 # must stay out: with it the Cosmo refuses to sleep. slab_debug, slab_max_order: the bootloader puts
 # debugging values for both before our part, which triple small allocations; the last ones win.
+# g_ether: a computer on the USB cable sees the same network card at every start, not a new one each time.
 CMDLINE = ('bootopt=64S3,32N2,64N2 cma=256M console=tty0 clk_ignore_unused regulator_ignore_unused '
            'fbcon=rotate:3 fbcon=font:TER16x32 loglevel=3 panic=10 '
-           'slab_debug=- slab_max_order=3')
+           'slab_debug=- slab_max_order=3 '
+           'g_ether.dev_addr=42:00:15:19:83:01 g_ether.host_addr=42:00:15:19:83:00')
 # The bootloader's limits: the partition, the memory it keeps for the RAM root, and the command line.
 SLOT, RAMDISK_MAX, CMDLINE_MAX = 32 << 20, 16 << 20, 511
 # What the init and the card's system cannot do without.

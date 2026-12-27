@@ -5,7 +5,7 @@
 # pkgver is the kernel's; pkgrel counts this project's images of it.
 pkgname=cosmo-boot
 pkgver=7.4
-pkgrel=2
+pkgrel=3
 pkgdesc='Cosmo Communicator boot image: the kernel, its modules and the start of the card'
 arch=('any')
 url='https://github.com/ixoo/gemini-pda-arch'

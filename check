@@ -10,7 +10,9 @@ fail() { echo "check: $1" >&2; failed=1; }
 private='/(Users|home)/[A-Za-z0-9._-]+/|BEGIN ([A-Z]+ )?PRIVATE KEY|ssh-(ed25519|rsa) AAAA'
 private+='|gh[pousr]_[A-Za-z0-9]{30}|github_pat_[A-Za-z0-9_]{30}|(^|[^0-9A-Fa-f:])([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}($|[^0-9A-Fa-f:])'
 # The check itself holds the patterns.
-git grep -nIE "$private" -- ':!check' && fail 'a personal path, key, token or MAC address'
+# One exact line is let through: the USB network's two addresses, made up and the same on every Cosmo.
+made_up="^image/compose-cosmo\.py:[0-9]+: +'g_ether\.dev_addr=42:00:15:19:83:01 g_ether\.host_addr=42:00:15:19:83:00'\)\$"
+git grep -nIE "$private" -- ':!check' | grep -vE "$made_up" && fail 'a personal path, key, token or MAC address'
 git ls-files | grep -iE '\.(img|bin|raw|dump|dtbo?|cpio|ext4|ko|o|elf|key|pem|zst|xz|gz)$' && fail 'an image, firmware or archive'
 binary=$(git ls-files -z | xargs -0 grep -LI '' 2>/dev/null)
 [ -z "$binary" ] || fail "binary or empty files: $binary"
