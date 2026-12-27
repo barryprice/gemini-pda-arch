@@ -1,0 +1,149 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: MIT
+"""Run the Cosmo's built-in modem and serve it its settings.
+
+usage: cosmo-modemd [--root DIR] [--lib DIR]
+
+The modem keeps its settings and calibration, the IMEI among them, on the partitions nvdata, protect1
+and protect2, and asks the main processor for them. The first run reads those partitions, without
+mounting or changing them, and copies the modem's files to DIR (/var/lib/cosmo-modem/files). The modem
+works on that copy from then on: what it writes stays there and never reaches a partition, so Android
+and its modem settings stay as they are. Delete the copy to start again from the partitions.
+
+Then it starts the modem through the driver md1-mt6771, and it stops the modem when it is stopped itself.
+Once the modem is up the kernel has a port for its commands, which ModemManager finds. This program sends
+no command, and reports counts only: no file names and no contents.
+
+Running the modem is a radio action: with a SIM inside, it can join the network as soon as something tells
+it to, or by itself. The modem changes its own program in memory, so it can be started once after each
+start of the Cosmo.
+"""
+
+import argparse
+import os
+import signal
+import sys
+import threading
+
+DRIVER = "/sys/bus/platform/devices/10209000.modem"
+CHANNEL = "/dev/md1-files"
+USED = "/run/cosmo-modem.used"          # gone after a restart, as is the modem's changed program
+NOT_AGAIN = 3                           # systemd does not try again after this one
+LARGEST = 4096
+
+
+def say(text):
+    print(text, flush=True)
+
+
+def partition(name):
+    """The content of a partition by its name, read only."""
+    for disk in sorted(os.listdir("/sys/class/block")):
+        try:
+            with open("/sys/class/block/%s/uevent" % disk) as file:
+                if "PARTNAME=%s\n" % name in file:
+                    with open("/dev/" + disk, "rb") as device:
+                        return device.read()
+        except FileNotFoundError:
+            continue
+    raise ValueError("no partition")
+
+
+def exactly(fd, size):
+    data = b""
+    while len(data) < size:
+        more = os.read(fd, size - len(data))
+        if not more:
+            raise EOFError
+        data += more
+    return data
+
+
+def serve(fd, files, totals):
+    """Answer requests until the channel ends."""
+    while True:
+        size = int.from_bytes(exactly(fd, 4), "little")
+        if size > LARGEST:
+            raise EOFError
+        message = exactly(fd, size)
+        totals["requests"] += 1
+        try:
+            replies = files.receive(message)
+        except ValueError:
+            totals["refused"] += 1
+            continue
+        for reply in replies:
+            os.write(fd, len(reply).to_bytes(4, "little") + reply)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--root", default="/var/lib/cosmo-modem/files")
+    parser.add_argument("--lib", default="/usr/lib/cosmo-modem")
+    args = parser.parse_args()
+    sys.path.insert(0, args.lib)
+    sys.dont_write_bytecode = True
+    import modem_files
+
+    os.umask(0o077)
+    if os.path.exists(USED):
+        say("the modem already ran since the Cosmo was started: restart the Cosmo first")
+        return NOT_AGAIN
+    if not os.path.isdir(args.root):
+        try:
+            for part, count, _ in modem_files.take(partition, args.root):
+                say("%s: %d files copied" % (part, count))
+        except (ValueError, OSError) as error:
+            say("the modem's settings could not be copied: %s" % (error.strerror if isinstance(error, OSError) else error))
+            return NOT_AGAIN
+
+    totals = {"requests": 0, "refused": 0}
+    files = modem_files.Files(args.root, sync=True)
+    fd = os.open(CHANNEL, os.O_RDWR)
+    stopping = threading.Event()
+
+    def stop(*_):
+        stopping.set()
+
+    def server():
+        try:
+            serve(fd, files, totals)
+        except (EOFError, OSError) as error:
+            say("the file channel ended: %s" % type(error).__name__)
+        stop()
+
+    outcome = []
+
+    def run():
+        """The write lasts as long as the modem runs."""
+        try:
+            with open(DRIVER + "/start", "wb", buffering=0) as start:
+                start.write(b"4")
+        except OSError as error:
+            outcome.append(error.strerror)
+        stop()
+
+    signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGINT, stop)
+    threading.Thread(target=server, daemon=True).start()
+    with open(USED, "w"):
+        pass
+    say("starting the modem")
+    runner = threading.Thread(target=run)
+    runner.start()
+    stopping.wait()
+    with open(DRIVER + "/stop", "wb", buffering=0) as file:
+        file.write(b"1")
+    runner.join(30)
+    with open(DRIVER + "/result") as file:
+        say("the modem is off: %s" % file.read().strip())
+    if outcome:
+        say("the driver reports: %s" % outcome[0])
+    say("%(requests)d file requests, %(refused)d refused" % totals)
+    # The server thread still waits for the next request; leaving ends it.
+    sys.stdout.flush()
+    os._exit(NOT_AGAIN if outcome else 0)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

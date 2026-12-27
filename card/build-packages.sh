@@ -21,7 +21,7 @@ URL=http://os.archlinuxarm.org/os/ArchLinuxARM-aarch64-latest.tar.gz
 # In this order: mpv builds against libplacebo, gemini-boot holds linux-gemini, and gemini-base
 # depends on the rest. The Cosmo's four after the Gemini's: the other packages are for both.
 ALL=(umbriel noctalia libplacebo mpv libva-v4l2-request libcamera gnss-mt6797d linux-gemini gemini-boot gemini-base
-     libcamera-mt6771 linux-cosmo cosmo-boot cosmo-base)
+     libcamera-mt6771 cosmo-modem linux-cosmo cosmo-boot cosmo-base)
 
 [ "$#" -ge 2 ] || { sed -n '5,8p' "$0" >&2; exit 2; }
 [ "$(id -u)" = 0 ] || { echo "build-packages: run as root" >&2; exit 2; }
