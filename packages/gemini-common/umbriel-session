@@ -15,7 +15,7 @@
 # Umbriel renders on the Mali through Panfrost, which gemini-hw@gpu loads before this
 # session. With no render node (the GPU group failed, or the SoC was too hot for
 # Panfrost to start), Mesa renders in software (llvmpipe) and shows the result through
-# the display-only mediatek driver (kms_swrast).
+# the display-only mediatek driver (kms_swrast). Umbriel's library refuses that unless told.
 # Panfrost can finish probing just after its module loads.
 waited=0
 while [ -d /sys/module/panfrost ] && [ ! -e /dev/dri/renderD128 ] && [ "$waited" -lt 5 ]; do
@@ -26,7 +26,7 @@ if [ -e /dev/dri/renderD128 ]; then
     echo "gemini-session: rendering on the GPU" >&2
 else
     echo "gemini-session: no render node; rendering in software" >&2
-    export GBM_ALWAYS_SOFTWARE=1 LIBGL_ALWAYS_SOFTWARE=1
+    export GBM_ALWAYS_SOFTWARE=1 LIBGL_ALWAYS_SOFTWARE=1 WLR_RENDERER_ALLOW_SOFTWARE=1
 fi
 # systemd sets SYSTEMD_EXEC_PID to this pid, so Umbriel would take itself for a user
 # service and launch apps with systemd-run --user --scope bound to its own unit. That

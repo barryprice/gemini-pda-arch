@@ -4,7 +4,7 @@
 # Built by card/build-packages.sh, which stages gemini-common's keymaps and gemini-no-av1.user.js here.
 pkgname=cosmo-base
 pkgver=100
-pkgrel=1
+pkgrel=2
 pkgdesc='Cosmo Communicator hardware setup: drivers, sound, CPU profiles, charger, sleep, keyboard layouts'
 arch=('any')
 url='https://github.com/ixoo/gemini-pda-arch'
@@ -17,7 +17,7 @@ _xkbrev=26f3fbce3d7a06ed3a5169bbc952afd5331aba94
 # Debian's console-setup (GPL-2.0-or-later), fetched pinned; it is not installed.
 _csver=1.216
 makedepends=('perl' 'kbd' 'xkeyboard-config')
-depends=('gemini-common>=100')
+depends=('gemini-common>=100-2')
 conflicts=('gemini-base')
 options=('!debug' '!strip')
 source=(device.conf noctalia-device.toml libcamera.yaml gemini-no-av1.user.js audio-start display-start wifi-start sleep-radios hw-load
