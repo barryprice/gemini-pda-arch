@@ -52,6 +52,7 @@ source=(user-realtime.conf gemini-modules.service module-aliases gemini-audio.se
         firstboot gemini-firstboot.service umbriel-session first-login sleep.conf geoclue.conf
         gemini-hw@.service hw-radio.conf gemini idle-timeout lid-closed battery-guard battery-guard.conf
         charge-limit charge-limit.rules battery-capacity battery-capacity.rules gemini-battery-capacity.service
+        battery-calibrate
         gemini-battery-guard.service upower.conf dma-heap.rules mpv.conf
         noctalia-power.toml noctalia-mobile.toml sudoers-cpus-dark lid-unplug lid-unplug.rules charger-changed
         charger-changed.rules power-profiles.c gemini-power-profiles.service power-profiles.dbus-service
@@ -63,7 +64,7 @@ source=(user-realtime.conf gemini-modules.service module-aliases gemini-audio.se
         gemini-cache-warm.hook mobile-plugin.toml mobile-service.luau mobile-indicator.luau
         mobile-look.luau mobile-panel.luau mobile-toggle.luau
         mobile-en.json mobile-ja.json)
-sha256sums=(SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP
+sha256sums=(SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP
             SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP
             SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP
             SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP)
@@ -188,6 +189,7 @@ package() {
     # Charging stops at 80 % unless switched off in the desktop. The battery's learned full charge:
     # restored and saved by udev, saved at shutdown.
     install -Dm755 -t "$pkgdir/usr/lib/gemini" charge-limit battery-capacity
+    install -Dm755 battery-calibrate "$pkgdir/usr/lib/gemini/cmd/battery-calibrate"
     install -Dm644 charge-limit.rules "$pkgdir/usr/lib/udev/rules.d/61-gemini-charge-limit.rules"
     install -Dm644 battery-capacity.rules "$pkgdir/usr/lib/udev/rules.d/62-gemini-battery-capacity.rules"
     install -Dm644 gemini-battery-capacity.service "$pkgdir/usr/lib/systemd/system/gemini-battery-capacity.service"

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # gemini-summary: Teach the fuel gauge the battery's full charge, over one charge cycle
 # gemini-usage: sudo gemini battery calibrate
-# Walks the owner through one battery calibration cycle, so the fuel gauge (0732, 0746) can learn
+# Walks the owner through one battery calibration cycle, so the fuel gauge can learn
 # the battery's full charge (owner, 2026-11-11). The gauge learns from two rested readings
 # far apart: one after a full charge, one low, with the charger attached and charging held.
 # This sets the charge limits for each step and restores them on any exit.
@@ -14,10 +14,12 @@ poll_s=30
 [ "$(id -u)" = 0 ] || { echo "Run it as root: sudo gemini battery calibrate" >&2; exit 1; }
 for a in charge_full capacity status current_now temp charge_control_start_threshold \
     charge_control_end_threshold; do
-    [ -e "$bat/$a" ] || { echo "No $bat/$a: this needs a station image with 0695 and 0732." >&2; exit 1; }
+    [ -e "$bat/$a" ] || { echo "No $bat/$a: this kernel cannot do it." >&2; exit 1; }
 done
 
 get() { cat "$bat/$1"; }
+# The gauge's driver, for its messages: mt6351-fuel-gauge on the Gemini, mt6358-gauge on the Cosmo.
+driver=$(basename "$(readlink -f "$bat/device/driver")")
 # The learned full charge: on the adaptive gauge (0746) learned_full_uah, on the OCV table's
 # scale; before it, charge_full.
 learned() {
@@ -26,7 +28,7 @@ learned() {
 # The gauge says why it took or refused a reading only at debug level, so its debug messages
 # are on for the cycle (needs debugfs).
 dyndbg=/sys/kernel/debug/dynamic_debug/control
-debug() { [ -w "$dyndbg" ] && echo "file mt6351-fuel-gauge.c $1" >"$dyndbg" 2>/dev/null; }
+debug() { [ -w "$dyndbg" ] && echo "file $driver.c $1" >"$dyndbg" 2>/dev/null; }
 say() { printf '%s  %s\n' "$(date +%H:%M)" "$*"; }
 # An end sets the start 5 points below it (0695), so a start is written after its end.
 limits() { echo "$1" >"$bat/charge_control_end_threshold" && echo "$2" >"$bat/charge_control_start_threshold"; }
@@ -90,7 +92,7 @@ until [ "$(get status)" != Charging ] && [ "$(abs_ma)" -le 20 ]; do
     sleep "$poll_s"
 done
 rest "Full"
-dmesg | grep "mt6351-fuel-gauge.*learning:" | tail -1
+dmesg | grep "$driver.*learning:" | tail -1
 full_at=$SECONDS
 full_temp=$(get temp)
 # The guard's end can't go below 50 %, but its "full" latch holds from the end down to the
@@ -132,7 +134,7 @@ waited=0
 until [ "$(dmesg | grep -c "full charge")" -gt "$seen" ]; do
     if [ "$waited" -ge 900 ]; then
         say "The gauge reported no pair within 15 min. Its last word:"
-        dmesg | grep "mt6351-fuel-gauge.*learning" | tail -3
+        dmesg | grep "$driver.*learning" | tail -3
         break
     fi
     sleep "$poll_s"
