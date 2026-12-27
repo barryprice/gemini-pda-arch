@@ -7,10 +7,11 @@ function M.glyph(modem)
   if modem.view == "no-sim" or modem.view == "pin" or modem.view == "puk" then
     return "device-sim"
   end
-  if modem.view ~= "on" then
+  -- Starting takes about 20 seconds: no struck-out sign while the switch is on.
+  if modem.view ~= "on" and modem.view ~= "starting" then
     return "cell-signal-off"
   end
-  if modem.searching then
+  if modem.view == "starting" or modem.searching then
     return "cell-signal-1"
   end
   -- The steps of Noctalia's Wi-Fi and cellular icons.

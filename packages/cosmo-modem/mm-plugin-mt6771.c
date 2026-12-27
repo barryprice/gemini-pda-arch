@@ -9,6 +9,10 @@
  * This adds flight mode (AT+CFUN=4), and makes switching on report a failure
  * instead of ignoring it.
  *
+ * It also keeps ModemManager from asking for the locks of the phone and SIM
+ * card one by one (AT+CLCK="PN",2 and so on). Without a SIM card the modem's
+ * program crashed during these questions. A PIN is still asked for.
+ *
  * It is built against ModemManager's own sources, of the same version as the
  * ModemManager that loads it: see build-plugin in this directory.
  */
@@ -25,6 +29,7 @@
 #include "mm-base-modem-at.h"
 #include "mm-broadband-modem.h"
 #include "mm-iface-modem.h"
+#include "mm-iface-modem-3gpp.h"
 #include "mm-log-object.h"
 #include "mm-plugin-common.h"
 
@@ -43,9 +48,11 @@ typedef struct {
 } MMBroadbandModemMt6771Class;
 
 static void iface_modem_init (MMIfaceModemInterface *iface);
+static void iface_modem_3gpp_init (MMIfaceModem3gppInterface *iface);
 
 G_DEFINE_TYPE_EXTENDED (MMBroadbandModemMt6771, mm_broadband_modem_mt6771, MM_TYPE_BROADBAND_MODEM, 0,
-                        G_IMPLEMENT_INTERFACE (MM_TYPE_IFACE_MODEM, iface_modem_init))
+                        G_IMPLEMENT_INTERFACE (MM_TYPE_IFACE_MODEM, iface_modem_init)
+                        G_IMPLEMENT_INTERFACE (MM_TYPE_IFACE_MODEM_3GPP, iface_modem_3gpp_init))
 
 static gboolean
 power_finish (MMIfaceModem  *self,
@@ -79,6 +86,13 @@ iface_modem_init (MMIfaceModemInterface *iface)
     iface->modem_power_up_finish = power_finish;
     iface->modem_power_down = modem_power_down;
     iface->modem_power_down_finish = power_finish;
+}
+
+static void
+iface_modem_3gpp_init (MMIfaceModem3gppInterface *iface)
+{
+    iface->load_enabled_facility_locks = NULL;
+    iface->load_enabled_facility_locks_finish = NULL;
 }
 
 static void

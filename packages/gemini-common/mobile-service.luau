@@ -402,7 +402,10 @@ end)
 -- The key with the plane on it (Fn+F): noctalia msg plugin gemini/mobile:modem all toggle
 function onIpc(event)
   local modem = noctalia.state.get("modem")
-  if event ~= "toggle" or conf == nil or wanted ~= nil then
+  if event ~= "toggle" or conf == nil or wanted == false then
+    return
+  elseif wanted then
+    noctalia.osd.show("cell-signal-1", noctalia.tr("osd.starting"))
     return
   elseif not modem.canSwitch then
     -- It says why nothing happens.

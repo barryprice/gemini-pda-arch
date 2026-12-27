@@ -10,7 +10,8 @@ local function render()
     return
   end
   local glyph = look.glyph(modem)
-  shortcut.setLabel(if modem.view == "on" and not modem.searching then look.status(modem) else noctalia.tr("tile.mobile"))
+  local says = modem.view == "starting" or modem.view == "on" and not modem.searching
+  shortcut.setLabel(if says then look.status(modem) else noctalia.tr("tile.mobile"))
   shortcut.setIcon(glyph, glyph)
   shortcut.setActive(modem.on)
   shortcut.setEnabled(modem.canSwitch and not modem.busy)
