@@ -1,0 +1,24 @@
+"Plugged in" instead of "Discharging" while a charger is connected (gemini-pda-mainline, MIT).
+
+At its charge limit, or on a computer's port that brings less than the device uses, the battery gives a
+little although the cable is in. UPower's state for that is "discharging", which looks like a fault. The
+rate stays on show, and from 20 % down the state is told as it is.
+
+diff --git a/src/dbus/upower/upower_service.cpp b/src/dbus/upower/upower_service.cpp
+--- a/src/dbus/upower/upower_service.cpp
++++ b/src/dbus/upower/upower_service.cpp
+@@ -548,6 +548,14 @@
+     }
+   }
+ 
++  // With a charger connected the system's battery can still give a little: at its charge limit, or when a
++  // computer's port brings less than the device uses. Say "plugged in" then, until the battery gets low.
++  if (next.state == BatteryState::Discharging && !next.onBattery && next.percentage > 20.0
++      && getPropertyOr<bool>(proxy, kDeviceInterface, "PowerSupply", false)) {
++    next.state = BatteryState::PendingCharge;
++    next.timeToEmpty = 0;
++  }
++
+   return next;
+ }
+ 
