@@ -41,7 +41,7 @@ def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def ramdisk(parent, modules, tools, release):
+def ramdisk(parent, modules, builtin, tools, release):
     files = {n: (m.mode, m.data) for n, m in station['parse_newc'](Path(parent).read_bytes()).items()}
     private = [n for n, (mode, _) in files.items() if not mode & DIR and n.startswith(('lib/', 'etc/dropbear', 'root/'))]
     assert not private, ('a public parent holds', private)
@@ -67,6 +67,9 @@ def ramdisk(parent, modules, tools, release):
         name = f'lib/modules/{release}/{module.name}'
         assert name not in files, ('two modules have the name', module.name)
         files[name] = (FILE | 0o644, module.read_bytes())
+    # What is built in, so that modprobe finds it there instead of reporting it missing.
+    for path in builtin:
+        files[f'lib/modules/{release}/{path.name}'] = (FILE | 0o644, path.read_bytes())
     files[CONSOLE[0]] = (CONSOLE[1], b'')
     for name in files:
         folder = name.rpartition('/')[0]
@@ -87,12 +90,13 @@ def main(package, parent, tools, output):
     releases = {m.parts[m.parts.index('modules') + 3] for m in modules}
     assert len(releases) == 1, releases
     release = releases.pop()
+    builtin = [package/'modules/lib/modules'/release/name for name in ['modules.builtin', 'modules.builtin.modinfo']]
     dtb = package/'dtbs/mediatek/cosmo-full.dtb'
     assert b'__symbols__' in dtb.read_bytes(), "the bootloader's overlay needs the device tree's symbols"
     assert len(CMDLINE) <= CMDLINE_MAX
     output.mkdir(mode=0o700)
     ram = output/'initramfs.img'
-    ram.write_bytes(ramdisk(parent, modules, tools, release))
+    ram.write_bytes(ramdisk(parent, modules, builtin, tools, release))
     assert ram.stat().st_size <= RAMDISK_MAX, ram.stat().st_size
     boot = output/'boot.img'
     subprocess.run([sys.executable, str(HERE/'tools/build-android-boot-v0.py'),

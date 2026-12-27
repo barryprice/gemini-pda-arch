@@ -12,7 +12,7 @@ else
 fi
 pkgname=cosmo-base
 # The version is gemini-base's; _cosmorel counts the changes made here alone.
-_cosmorel=1
+_cosmorel=2
 pkgrel=$pkgrel.$_cosmorel
 pkgdesc='Cosmo Communicator boot-time setup: modules, audio, display, Wi-Fi country, first boot, Umbriel and Noctalia session'
 conflicts+=('gemini-base')
@@ -49,6 +49,12 @@ prepare() {
     mv cosmo-layouts.xkb layouts.xkb
     # The charger, the backlight and the names on the screen.
     sed -i 's/bq25890-charger-[0*]/mt6370-charger/g' charger-changed.rules wifi-power-save wifi-power-save.rules idle-timeout
+    # A computer's USB port gives 500 mA, less than the Cosmo can use: the balanced profile there, and
+    # performance on a charger only. The port's kind can be known a moment after the cable.
+    sed -i -e 's/^    source=charger profile=performance$/&\n    case $(cat \/sys\/class\/power_supply\/mt6370-charger\/usb_type 2>\/dev\/null) in\n    *"[DCP]"* | *"[CDP]"*) ;;\n    *) source=computer profile=balanced ;;\n    esac/' idle-timeout
+    grep -q source=computer idle-timeout
+    sed -i "s/charger-changed \\\$attr{online}/charger-changed '\$attr{online} \$attr{usb_type}'/" charger-changed.rules
+    grep -q usb_type charger-changed.rules
     sed -i 's/^backlight_device = "backlight"$/backlight_device = "mt6370-backlight"/' noctalia.toml
     sed -i -e 's/Gemini PDA/Cosmo Communicator/g' -e 's/tested on one Gemini\./tested on one Cosmo./' setup.qml
     sed -i -e 's/Gemini PDA/Cosmo Communicator/g' -e 's/^Gemini\. It can/Cosmo. It can/' \
