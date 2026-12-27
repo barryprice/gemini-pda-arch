@@ -5,7 +5,7 @@
 # gemini-common's keymaps, hw-radio.conf and gemini-no-av1.user.js, so each file has one copy in the repository.
 pkgname=gemini-base
 pkgver=100
-pkgrel=1
+pkgrel=2
 pkgdesc='Gemini PDA hardware setup: drivers, sound, CPU profiles, charger, sleep, keyboard layouts'
 arch=('any')
 url='https://github.com/ixoo/gemini-pda-arch'
@@ -17,18 +17,17 @@ _xkbrev=64c6c0e4d5df00babe215f26eb5ca5b2e28c0ee9
 # Debian's console-setup (GPL-2.0-or-later), fetched pinned; it is not installed.
 _csver=1.216
 makedepends=('perl' 'kbd' 'xkeyboard-config')
-depends=('gemini-common>=100')
+depends=('gemini-common>=100-5')
 conflicts=('cosmo-base')
 options=('!debug' '!strip')
 source=(device.conf noctalia-device.toml libcamera.yaml gemini-no-av1.user.js audio-start display-start wifi-start sleep-radios hw-load
         cpu-profile cpus-dark firmware-needs AGENTS.md keymaps HiFi.conf modules-load.conf hw-radio.conf
-        mt6797-mt6351.conf charge-limit charge-limit.rules battery-capacity battery-capacity.rules
-        gemini-battery-capacity.service battery-calibrate gemini-serial-console.service
+        mt6797-mt6351.conf battery-calibrate gemini-serial-console.service
         usb-autosuspend.rules gemini-sodi.service spm-sleep.conf gemini-big-cores.service
         "layouts.xkb::https://raw.githubusercontent.com/gemian/xkeyboard-config/${_xkbrev}/symbols/planet_vndr/gemini"
         "xkeyboard-config-COPYING::https://raw.githubusercontent.com/gemian/xkeyboard-config/${_xkbrev}/COPYING"
         "ckbcomp-${_csver}::https://salsa.debian.org/installer-team/console-setup/-/raw/debian/${_csver}/Keyboard/ckbcomp")
-sha256sums=(SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP
+sha256sums=(SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP
             '56baafdde43da9e3d66474f231a9bfd9d8d9fda40cd4c4af939ae1251db426cb'
             '6ca90f4b67dced4062894d6d77f4cc39343df9e359fc12f5e5d3c89ef2a3ef6d'
             '2a2c8d95973ad6b18d05a4667497d78e4bf97a0d69e4a1870750a19a2a75af6d')
@@ -55,12 +54,6 @@ package() {
     # WirePlumber makes the Speaker, Headphones and Mic devices from it.
     install -Dm644 mt6797-mt6351.conf "$pkgdir/usr/share/alsa/ucm2/conf.d/mt6797-mt6351/mt6797-mt6351.conf"
     install -Dm644 HiFi.conf "$pkgdir/usr/share/alsa/ucm2/Gemini/HiFi.conf"
-    install -Dm755 -t "$pkgdir/usr/lib/gemini" charge-limit battery-capacity
-    install -Dm644 charge-limit.rules "$pkgdir/usr/lib/udev/rules.d/61-gemini-charge-limit.rules"
-    # The battery's learned full charge (0732): restored and saved by udev, saved at shutdown.
-    install -Dm644 battery-capacity.rules "$pkgdir/usr/lib/udev/rules.d/62-gemini-battery-capacity.rules"
-    install -Dm644 gemini-battery-capacity.service "$units/gemini-battery-capacity.service"
-    ln -s ../gemini-battery-capacity.service "$units/multi-user.target.wants/gemini-battery-capacity.service"
     # gemini battery calibrate was gemini-battery-calibrate until 96.
     install -Dm755 battery-calibrate "$pkgdir/usr/lib/gemini/cmd/battery-calibrate"
     install -Dm644 usb-autosuspend.rules "$pkgdir/usr/lib/udev/rules.d/60-gemini-usb-autosuspend.rules"

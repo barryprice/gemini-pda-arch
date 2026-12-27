@@ -4,7 +4,7 @@
 # device.conf. Paths, units and the gemini command have the Gemini's name on both.
 pkgname=gemini-common
 pkgver=100
-pkgrel=4
+pkgrel=5
 pkgdesc='Gemini PDA and Cosmo Communicator setup: first boot, Umbriel and Noctalia session, power, desktop defaults'
 arch=('aarch64')
 url='https://github.com/ixoo/gemini-pda-arch'
@@ -51,6 +51,7 @@ source=(user-realtime.conf gemini-modules.service module-aliases gemini-audio.se
         gemini-session-fallback@.service session-fallback modprobe-drm.conf umbriel.toml noctalia.toml
         firstboot gemini-firstboot.service umbriel-session first-login sleep.conf geoclue.conf
         gemini-hw@.service hw-radio.conf gemini idle-timeout lid-closed battery-guard battery-guard.conf
+        charge-limit charge-limit.rules battery-capacity battery-capacity.rules gemini-battery-capacity.service
         gemini-battery-guard.service upower.conf dma-heap.rules mpv.conf
         noctalia-power.toml noctalia-mobile.toml sudoers-cpus-dark lid-unplug lid-unplug.rules charger-changed
         charger-changed.rules power-profiles.c gemini-power-profiles.service power-profiles.dbus-service
@@ -62,7 +63,7 @@ source=(user-realtime.conf gemini-modules.service module-aliases gemini-audio.se
         gemini-cache-warm.hook mobile-plugin.toml mobile-service.luau mobile-indicator.luau
         mobile-look.luau mobile-panel.luau mobile-toggle.luau
         mobile-en.json mobile-ja.json)
-sha256sums=(SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP
+sha256sums=(SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP
             SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP
             SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP
             SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP)
@@ -184,6 +185,14 @@ package() {
     # Suspend when the charger goes away with the lid closed.
     install -Dm755 lid-unplug "$pkgdir/usr/lib/gemini/lid-unplug"
     install -Dm644 lid-unplug.rules "$pkgdir/usr/lib/udev/rules.d/63-gemini-lid-unplug.rules"
+    # Charging stops at 80 % unless switched off in the desktop. The battery's learned full charge:
+    # restored and saved by udev, saved at shutdown.
+    install -Dm755 -t "$pkgdir/usr/lib/gemini" charge-limit battery-capacity
+    install -Dm644 charge-limit.rules "$pkgdir/usr/lib/udev/rules.d/61-gemini-charge-limit.rules"
+    install -Dm644 battery-capacity.rules "$pkgdir/usr/lib/udev/rules.d/62-gemini-battery-capacity.rules"
+    install -Dm644 gemini-battery-capacity.service "$pkgdir/usr/lib/systemd/system/gemini-battery-capacity.service"
+    ln -s ../gemini-battery-capacity.service \
+        "$pkgdir/usr/lib/systemd/system/multi-user.target.wants/gemini-battery-capacity.service"
     # The screen, sleep and CPU settings follow the charger.
     install -Dm755 charger-changed "$pkgdir/usr/lib/gemini/charger-changed"
     install -Dm644 charger-changed.rules "$pkgdir/usr/lib/udev/rules.d/65-gemini-charger-changed.rules"
