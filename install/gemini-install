@@ -5,6 +5,7 @@
 # Gemian on the device itself. It sees which of the two it runs on.
 # usage: sudo ./gemini-install            make the card and write the boot image
 #        sudo ./gemini-install restore    put back what the boot partition held before
+#        sudo ./gemini-install card       make the card only, for a test that starts its kernel some other way
 #
 # What it changes: the microSD card, which it erases, and one boot partition, on the Gemini boot2 or
 # boot3 as its user chooses, on the Cosmo MAINLINE, whose contents it first saves in /var/lib/gemini-install on Gemian. It never
@@ -194,6 +195,12 @@ C
 	"$here/gemian-firmware" "$@" ||
 		echo 'Some files are missing. The first start says what will not work without them.'
 
+	if [ "$target" = none ]; then
+		echo 'Finishing the card'
+		sync
+		umount /card
+		exit 0
+	fi
 	step 'Writing the boot image'
 	bsdtar -xf /card/var/cache/pacman/pkg/$device-boot-*-any.pkg.tar.xz -C /tmp usr/lib/gemini/boot2.img usr/lib/gemini/flash-boot
 	dev=$(partition mmcblk0 "$target") || die "$target is gone"
@@ -242,7 +249,9 @@ if [ "${1:-}" = restore ]; then
 	echo 'You can take the card out.'
 	exit 0
 fi
-[ "$#" -eq 0 ] || die "usage: $0 [restore]"
+only_card=
+[ "${1:-}" != card ] || { only_card=1; shift; }
+[ "$#" -eq 0 ] || die "usage: $0 [restore|card]"
 
 if [ "$device" = cosmo ]; then
 	tested='Its installer has not been
@@ -251,6 +260,9 @@ else
 	tested='It has been tested
 on one Gemini, a Wi-Fi model.' where="one of the Gemini's boot partitions, boot2 or boot3 as you choose"
 fi
+writes="  - write $where,
+    after saving what it holds now."
+[ -z "$only_card" ] || writes='  - write no boot partition, so nothing starts the card yet.'
 cat <<TEXT
 
                      Arch Linux on the $long
@@ -261,8 +273,7 @@ your $short first. Don't rely on it for calls, alarms or anything important.
 
 It will:
   - ERASE the microSD card and put the new system on it;
-  - write $where,
-    after saving what it holds now.
+$writes
 Your Gemian itself stays as it is.
 
 You need about 1.5 GB of download, the charger connected, and half an hour.
@@ -309,7 +320,10 @@ for name in $boots; do
 	eval "$name=\${what%% *}"
 	printf '  %-6s %s\n         %s\n' "$name" "$(keys "$name")" "$text"
 done
-if [ "$device" = cosmo ]; then
+if [ -n "$only_card" ]; then
+	# No partition has this name, so gemini boot write on the card refuses until it is given one.
+	target=none
+elif [ "$device" = cosmo ]; then
 	target=MAINLINE
 	printf '\nThe new system starts from MAINLINE and replaces what that partition holds.\n'
 else
@@ -322,8 +336,8 @@ gemian=
 for name in $copies; do
 	[ "$name" = "$target" ] || { gemian=$name; break; }
 done
-eval "what=\$$target"
-if [ -z "$gemian" ]; then
+[ -n "$only_card" ] || eval "what=\$$target"
+if [ -z "$gemian" ] && [ -z "$only_card" ]; then
 	case $what in
 	running) die "$target holds the only copy of the Gemian that runs now. Start again and choose the other one; nothing was changed" ;;
 	unknown) die "$target may hold the Gemian that runs now. Start again and choose the other one; nothing was changed" ;;
@@ -405,6 +419,10 @@ unshare --mount --propagation private sh -euc '
 		/bin/sh /installer/gemini-install --inside "/dev/$3" "$4" "$5"
 ' sh "$work/root" "$nvdata" "$card" "$target" "$gemian" "$nvdata_at" "$vendor"
 
+if [ -n "$only_card" ]; then
+	printf '\nDone. The card is made, and no boot partition was written.\n'
+	exit 0
+fi
 if [ "$device" = cosmo ]; then
 	case $gemian in unknown) gemian=DEBIAN_KDE ;; esac
 	cat <<TEXT
