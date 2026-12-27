@@ -9,7 +9,7 @@
 pkgbase=linux-cosmo
 pkgname=(linux-cosmo linux-cosmo-headers)
 pkgver=7.4
-pkgrel=4
+pkgrel=5
 pkgdesc='Linux for the Cosmo Communicator'
 arch=('aarch64')
 url='https://github.com/ixoo/cosmo-communicator-mainline'
@@ -17,7 +17,7 @@ license=('GPL-2.0-only')
 # The configuration in the kernel names pahole's version, so it is always there.
 makedepends=('bc' 'cpio' 'dtc' 'gettext' 'git' 'libelf' 'openssl' 'pahole' 'perl' 'python' 'tar' 'xz')
 options=('!debug' '!strip')
-_commit=9ba5bc4d7eb9d3ec5b1106f359c4df3305a995cd
+_commit=c10c67276c8106f2d40fea6851928ea8ae9ec26f
 source=("git+https://github.com/ixoo/cosmo-communicator-mainline.git#commit=$_commit")
 sha256sums=(SKIP)
 
