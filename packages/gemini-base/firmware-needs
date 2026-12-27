@@ -1,0 +1,4 @@
+Wi-Fi, Bluetooth, FM or GPS:mediatek/mt6797/ROMv3_patch_1_0_hdr.bin mediatek/mt6797/ROMv3_patch_1_1_hdr.bin mediatek/mt6797/WIFI_RAM_CODE_6797 mediatek/mt6797/WIFI.storage
+FM radio:mediatek/mt6797/mt6631_fm_v1_patch.bin mediatek/mt6797/mt6631_fm_v1_coeff.bin
+GPS:mediatek/mt6797/gnss_dsp_6797.bin
+deep sleep, so the battery empties faster while it sleeps:mediatek/mt6797/pcm_suspend.bin mediatek/mt6797/pcm_sodi.bin

@@ -1,0 +1,3 @@
+Wi-Fi, Bluetooth or GPS:ROMv4_be_patch_1_0_hdr.bin ROMv4_be_patch_1_1_hdr.bin WIFI_RAM_CODE_6759 WMT_SOC.cfg
+Wi-Fi on 5 GHz, and only a made-up Wi-Fi address:../../../mnt/vendor/nvdata/APCFG/APRDEB/WIFI
+GPS:gnss_dsp_6771.bin

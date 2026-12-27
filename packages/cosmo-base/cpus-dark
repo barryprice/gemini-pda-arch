@@ -1,0 +1,6 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# On the Gemini this takes CPUs offline while the screen is off, for an idle state that needs CPU0
+# alone. The Cosmo has no driver for such a state, so there is nothing to do here.
+# usage: cpus-dark off|on
+exit 0

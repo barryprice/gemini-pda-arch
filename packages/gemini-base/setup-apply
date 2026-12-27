@@ -7,7 +7,7 @@ set -eu
 xkb=/usr/share/gemini/xkb
 case ${1:-} in
 keyboard)
-    [[ "$2" =~ ^[a-z_]+$ ]] && [ -e "$xkb/$2.xkb" ] || { echo "There is no layout $2."; exit 1; }
+    [[ "$2" =~ ^[a-z_-]+$ ]] && [ -e "$xkb/$2.xkb" ] || { echo "There is no layout $2."; exit 1; }
     echo "KEYMAP=gemini-$2" >/etc/vconsole.conf
     loadkeys -u "gemini-$2" >/dev/null 2>&1 || echo "The console keymap did not load."
     ;;
@@ -60,10 +60,12 @@ starts)
     [ ! -r /etc/gemini/boot-partitions ] || read -r ours gemian </etc/gemini/boot-partitions
     case $ours in
     boot3) printf 'Start this system\tHold the side key and Esc\n' ;;
+    MAINLINE) printf 'Start this system\tMAINLINE in the start menu\n' ;;
     *) printf 'Start this system\tHold the side key, press Esc\n' ;;
     esac
     case $gemian in
     boot) printf 'Start Gemian\tEsc, without the side key\n' ;;
+    DEBIAN_KDE) printf 'Start Gemian\tDEBIAN_KDE in the start menu\n' ;;
     boot2) printf 'Start Gemian\tHold the side key, press Esc\n' ;;
     boot3) printf 'Start Gemian\tHold the side key and Esc\n' ;;
     *) printf 'Start Gemian\tAs you did before\n' ;;

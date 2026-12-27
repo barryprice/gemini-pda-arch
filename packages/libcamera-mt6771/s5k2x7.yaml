@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: CC0-1.0
+# S5K2X7, the Cosmo Communicator's rear camera, for libcamera's software processing. Colours are not calibrated.
+%YAML 1.1
+---
+version: 1
+algorithms:
+  - BlackLevel:
+  # The sharpest position is wide: steps of 5 out of 1023 are fine enough and halve the time to focus.
+  - Af:
+      fineStep: 5
+      # Where the lens rests when nothing shows a peak. Far things were sharpest at 210 to 240; infinity hasn't been measured.
+      restPosition: 220
+  - Awb:
+  - Adjust:
+  - Agc:
+...

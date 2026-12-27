@@ -1,11 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT
-# Makes the public boot image from a linux-gemini package. As root, for card/build-packages.sh.
-# usage: image/release/build-image.sh LINUX_GEMINI_PACKAGE WORKDIR OUTPUT_DIR
-# WORKDIR/boot2/boot2-padded.img is the image. Its record goes to OUTPUT_DIR/station.json, and the
+# Makes the public boot image from a linux-gemini or a linux-cosmo package. As root, for
+# card/build-packages.sh.
+# usage: image/release/build-image.sh gemini|cosmo LINUX_PACKAGE WORKDIR OUTPUT_DIR
+# WORKDIR/boot.img is the image. Its record goes to OUTPUT_DIR/station.json, or cosmo.json, and the
 # sources of BusyBox to OUTPUT_DIR/sources.
 set -euo pipefail
-[ "$#" -eq 3 ] && [ -f "$1" ] || { sed -n '4p' "$0" >&2; exit 2; }
+[ "$#" -eq 4 ] && [ -f "$2" ] || { sed -n '5p' "$0" >&2; exit 2; }
+device=$1
+shift
 here=$(cd "$(dirname "$0")" && pwd)
 package=$(realpath "$1")
 mkdir -p "$2" "$3"
@@ -14,8 +17,20 @@ rm -rf --one-file-system "$work/linux" "$work/boot2"
 mkdir "$work/linux"
 bsdtar -xf "$package" -C "$work/linux"
 "$here/build-parent.sh" "$work/parent"
-python3 "$here/../compose-station.py" --public "$work/linux/usr/lib/gemini/linux" \
-	"$work/parent/out/parent-initramfs.img" "$work/parent/out/tools" "$work/boot2"
-cp "$work/boot2/station.json" "$out/station.json"
+case $device in
+gemini)
+	python3 "$here/../compose-station.py" --public "$work/linux/usr/lib/gemini/linux" \
+		"$work/parent/out/parent-initramfs.img" "$work/parent/out/tools" "$work/boot2"
+	mv "$work/boot2/boot2-padded.img" "$work/boot.img"
+	cp "$work/boot2/station.json" "$out/station.json"
+	;;
+cosmo)
+	python3 "$here/../compose-cosmo.py" "$work/linux/usr/lib/gemini/linux" \
+		"$work/parent/out/parent-initramfs.img" "$work/parent/out/tools" "$work/boot2"
+	mv "$work/boot2/mainline-padded.img" "$work/boot.img"
+	cp "$work/boot2/cosmo.json" "$out/cosmo.json"
+	;;
+*) echo "build-image: no device $device" >&2; exit 2 ;;
+esac
 cp "$work/parent/out/packages.txt" "$out/image-packages.txt"
 "$here/sources.sh" "$work/parent" "$out/sources"

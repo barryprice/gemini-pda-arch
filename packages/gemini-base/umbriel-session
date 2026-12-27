@@ -45,7 +45,7 @@ export PATH="/usr/lib/gemini/bin:$PATH"
 # The keyboard layout chosen at first boot (KEYMAP=gemini-LAYOUT in /etc/vconsole.conf), as
 # its whole keymap file: Umbriel's layout names would drop the second group of the
 # two-group layouts (umbriel/gemini-keyboard.patch). Gemini US until first boot.
-layout=$(sed -n 's/^KEYMAP=gemini-\([a-z_]*\)$/\1/p' /etc/vconsole.conf 2>/dev/null)
+layout=$(sed -n 's/^KEYMAP=gemini-\([a-z_-]*\)$/\1/p' /etc/vconsole.conf 2>/dev/null)
 [ -f "/usr/share/gemini/xkb/${layout:-us}.xkb" ] || layout=us
 export UMBRIEL_XKB_KEYMAP_FILE="/usr/share/gemini/xkb/${layout:-us}.xkb"
 # The login's user bus, as niri --session used; a private one only if it is missing.

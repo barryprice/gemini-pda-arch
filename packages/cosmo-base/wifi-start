@@ -1,0 +1,39 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# As on the Gemini, nothing transmits until the owner sets a country in /etc/conf.d/wireless-regdom
+# (Arch's own file). The country goes first, and is seen applied, before the radio's modules load.
+# The firmware and this Cosmo's own settings are the copies that gemian-firmware made; vendor and
+# nvdata aren't mounted.
+# Arch's file is a list of commented lines; the last uncommented one counts.
+WIRELESS_REGDOM=$(sed -n 's/^WIRELESS_REGDOM="\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' /etc/conf.d/wireless-regdom 2>/dev/null | tail -1)
+case "$WIRELESS_REGDOM" in
+'') echo off-no-country; exit 0 ;;
+[A-Z][A-Z]) ;;
+*) echo off-bad-country; exit 1 ;;
+esac
+modprobe cfg80211 || { echo cfg80211-failed; exit 1; }
+iw reg set "$WIRELESS_REGDOM" || { echo reg-failed; exit 1; }
+waited=0
+until iw reg get | grep -q "^country $WIRELESS_REGDOM:"; do
+    [ "$waited" -ge 10 ] && { echo reg-not-applied; exit 1; }
+    sleep 1
+    waited=$((waited + 1))
+done
+for module in btif wmt_drv wmt_chrdev_wifi wlan_drv_gen3; do
+    modprobe "$module" || { echo "$module-failed"; exit 1; }
+done
+switch=/dev/wmtWifi
+waited=0
+until [ -c "$switch" ]; do
+    [ "$waited" -ge 5 ] && { echo no-switch; exit 1; }
+    sleep 1
+    waited=$((waited + 1))
+done
+# This Cosmo's settings, in one write as Android does. Without them: a made-up address and no 5 GHz.
+record=/mnt/vendor/nvdata/APCFG/APRDEB/WIFI
+if [ -r "$record" ]; then
+    { printf WR-BUF:NVRAM; head -c 1024 "$record"; } | dd of="$switch" bs=1036 count=1 iflag=fullblock 2>/dev/null ||
+        echo 'settings not taken' >&2
+fi
+timeout 20 sh -c "echo 1 >$switch" || { echo switch-failed; exit 1; }
+echo "on country=$WIRELESS_REGDOM"

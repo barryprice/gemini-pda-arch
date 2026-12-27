@@ -3,7 +3,7 @@
 # Built by card/build-packages.sh, which stages the boot image's audio-start and display-start
 # here, so each file has one copy in the repository.
 pkgname=gemini-base
-pkgver=98
+pkgver=99
 pkgrel=1
 pkgdesc='Gemini PDA boot-time setup: modules, audio, display, Wi-Fi country, first boot, Umbriel and Noctalia session'
 arch=('aarch64')
@@ -12,6 +12,7 @@ license=('MIT' 'custom:xkeyboard-config')
 # The Gemini keyboard layouts: Gemian's fork of xkeyboard-config at its last release
 # snapshot, under xkeyboard-config's permissive licence. Fetched pinned, never kept in
 # this repository.
+_xkb=gemini
 _xkbrev=64c6c0e4d5df00babe215f26eb5ca5b2e28c0ee9
 # The console keymaps are converted from those layouts at build time by ckbcomp, from
 # Debian's console-setup (GPL-2.0-or-later), fetched pinned; it is not installed.
@@ -66,15 +67,15 @@ source=(gemini-modules.service modules-load.conf gemini-audio.service audio-star
         cpu-profile power-profiles.c gemini-power-profiles.service power-profiles.dbus-service
         power-profiles.dbus-policy vconsole-setup.service upower-order.conf gemini-big-cores.service
         wifi-power-save wifi-power-save.rules qutebrowser qt-location.c gemini.gpg gemini-trusted
-        gemini-mldsa.pub verify-list gemini-verify-list.hook setup setup-apply setup.qml setup.toml
+        gemini-mldsa.pub verify-list gemini-verify-list.hook setup setup-apply setup.qml setup.toml firmware-needs
         setup-progress.c progress-page.c cache-warm gemini-cache-warm.service gemini-cache-record.service
         gemini-cache-warm.hook
-        "gemini.xkb::https://raw.githubusercontent.com/gemian/xkeyboard-config/${_xkbrev}/symbols/planet_vndr/gemini"
+        "layouts.xkb::https://raw.githubusercontent.com/gemian/xkeyboard-config/${_xkbrev}/symbols/planet_vndr/${_xkb}"
         "xkeyboard-config-COPYING::https://raw.githubusercontent.com/gemian/xkeyboard-config/${_xkbrev}/COPYING"
         "ckbcomp-${_csver}::https://salsa.debian.org/installer-team/console-setup/-/raw/debian/${_csver}/Keyboard/ckbcomp")
 sha256sums=(SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP
             SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP
-            SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP
+            SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP
             '56baafdde43da9e3d66474f231a9bfd9d8d9fda40cd4c4af939ae1251db426cb'
             '6ca90f4b67dced4062894d6d77f4cc39343df9e359fc12f5e5d3c89ef2a3ef6d'
             '2a2c8d95973ad6b18d05a4667497d78e4bf97a0d69e4a1870750a19a2a75af6d')
@@ -105,6 +106,7 @@ package() {
     install -Dm755 -t "$pkgdir/usr/lib/gemini" setup setup-apply setup-progress
     install -Dm644 -t "$pkgdir/usr/share/gemini/setup" progress-page.gz
     install -Dm644 setup.qml "$pkgdir/usr/share/gemini/setup/setup.qml"
+    install -Dm644 -t "$pkgdir/usr/share/gemini" firmware-needs
     install -Dm644 setup.toml "$pkgdir/usr/share/gemini/setup/umbriel.toml"
     install -Dm644 modules-load.conf "$pkgdir/usr/lib/modules-load.d/gemini.conf"
     # The driver groups loaded at boot, enabled here so an upgrade enables them too.
@@ -240,20 +242,20 @@ package() {
     # two-group layouts (ru, gr, cz...) whole, which a layout(variant) selection does not.
     # Backspace erases backward; Shift+Backspace, as Gemian has it, and now Fn+Backspace
     # (the owner, 2026-11-08), where Gemian put XF86Tools, give Delete.
-    install -Dm644 gemini.xkb "$pkgdir/usr/share/xkeyboard-config-2/symbols/planet_vndr/gemini"
+    install -Dm644 layouts.xkb "$pkgdir/usr/share/xkeyboard-config-2/symbols/planet_vndr/${_xkb}"
     install -Dm644 xkeyboard-config-COPYING "$pkgdir/usr/share/licenses/$pkgname/xkeyboard-config-COPYING"
     local dir="$pkgdir/usr/share/gemini/xkb" layout
     install -dm755 "$dir"
     awk '/^xkb_symbols "/ { v = $2; gsub(/"/, "", v) }
          /name\[Group1\]/ && v != "" { n = $0; sub(/^[^"]*"/, "", n); sub(/".*$/, "", n); print v "\t" n; v = "" }' \
-        gemini.xkb >"$dir/layouts.tsv"
+        layouts.xkb >"$dir/layouts.tsv"
     while IFS="$(printf '\t')" read -r layout _; do
         printf '%s\n' 'xkb_keymap {' \
             '	xkb_keycodes { include "evdev+aliases(qwerty)" };' \
             '	xkb_types { include "complete" };' \
             '	xkb_compat { include "complete" };' \
             "	xkb_symbols {" \
-            "		include \"pc+planet_vndr/gemini($layout)+inet(evdev)+planet_vndr/gemini(escape)\"" \
+            "		include \"pc+planet_vndr/$_xkb($layout)+inet(evdev)+planet_vndr/$_xkb(escape)\"" \
             '		key <BKSP> { [ BackSpace, Delete, Delete ] };' \
             '	};' \
             '};' >"$dir/$layout.xkb"
@@ -264,10 +266,10 @@ package() {
     # on a map it rejects.
     local kmaps="$pkgdir/usr/share/kbd/keymaps/gemini" inc="$srcdir/xkbinc"
     install -dm755 "$kmaps" "$inc/symbols/planet_vndr"
-    cp gemini.xkb "$inc/symbols/planet_vndr/gemini"
+    cp layouts.xkb "$inc/symbols/planet_vndr/${_xkb}"
     while IFS="$(printf '\t')" read -r layout _; do
         perl "ckbcomp-${_csver}" -I"$inc" -keycodes 'evdev+aliases(qwerty)' \
-            -symbols "pc+planet_vndr/gemini($layout)+inet(evdev)+planet_vndr/gemini(escape)" \
+            -symbols "pc+planet_vndr/$_xkb($layout)+inet(evdev)+planet_vndr/$_xkb(escape)" \
             >"$srcdir/gemini-$layout.map" 2>/dev/null || return 1
         # Console switching without F-keys: Alt+Left/Right step, Ctrl+Alt+1 to 0 pick.
         # Fn+Backspace deletes forward, as in the keymap files (the console's Delete is

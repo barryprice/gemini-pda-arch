@@ -1,0 +1,17 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# Move the console from the bootloader's picture to the display's own driver. Prints one word, as the
+# Gemini's does.
+for module in phy-mtk-mipi-dsi-drv panel-cosmo-nt36672 display-connector sii902x mediatek-drm; do
+    modprobe "$module" || { echo "$module-failed"; exit 1; }
+done
+# The bootloader's picture was card0, so this one can be card1.
+waited=0
+while [ "$waited" -lt 10 ]; do
+    for connector in /sys/class/drm/card*-DSI-1; do
+        [ ! -e "$connector" ] || { echo native; exit 0; }
+    done
+    sleep 0.5
+    waited=$((waited + 1))
+done
+echo no-card

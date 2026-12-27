@@ -1,0 +1,14 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# Load the audio stack. The card's profile (ucm2/conf.d/cosmo) sets the mixer once the desktop's
+# sound server opens it. Prints one word, as the Gemini's does.
+for module in snd-soc-mt6358 snd-soc-mt8183-afe snd-soc-aw8738 snd-soc-mt6358-accdet mt6771-cosmo; do
+    modprobe "$module" || { echo "$module-failed"; exit 1; }
+done
+waited=0
+while ! grep -q '\[cosmo' /proc/asound/cards 2>/dev/null; do
+    [ "$waited" -lt 5 ] || { echo no-card; exit 1; }
+    sleep 1
+    waited=$((waited + 1))
+done
+echo ready

@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: MIT
+# The Cosmo Communicator's boot image, for its MAINLINE partition, and what writes it.
+# card/build-packages.sh makes boot2.img first, from the linux-cosmo package, and stages
+# gemini-boot's files beside this recipe: they are the same on both devices, the image's name too.
+# pkgver is the kernel's; pkgrel counts this project's images of it.
+pkgname=cosmo-boot
+pkgver=7.4
+pkgrel=1
+pkgdesc='Cosmo Communicator boot image: the kernel, its modules and the start of the card'
+arch=('any')
+url='https://github.com/ixoo/gemini-pda-arch'
+# The kernel and busybox; our scripts are MIT.
+license=('GPL-2.0-only' 'MIT')
+depends=('bash' 'coreutils' 'diffutils' 'grep' 'gzip' 'sed' 'util-linux')
+conflicts=('gemini-boot')
+options=('!debug' '!strip')
+source=(boot2.img flash-boot boot-write boot-update gemini-boot.hook)
+sha256sums=(SKIP SKIP SKIP SKIP SKIP)
+
+package() {
+    install -Dm644 boot2.img "$pkgdir/usr/lib/gemini/boot2.img"
+    install -Dm755 boot-write "$pkgdir/usr/lib/gemini/cmd/boot-write"
+    install -Dm755 -t "$pkgdir/usr/lib/gemini" flash-boot boot-update
+    install -Dm644 gemini-boot.hook "$pkgdir/usr/share/libalpm/hooks/95-gemini-boot.hook"
+}

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # shellcheck shell=dash
 # The public boot image's init. It starts the system on the microSD card and never writes to
-# the Gemini's own storage, which it sets read-only before anything else. With no card, or
+# the device's own storage, which it sets read-only before anything else. With no card, or
 # with a key held, it stays in a small shell on the screen. Nothing here uses the network.
 #
 # Two files on the card change what it loads, for a Gemini that does not get through a start:
@@ -10,7 +10,8 @@
 #   /etc/gemini/no-a72      the eight A53s only
 # The held key is looked at before those are loaded, so the shell can always be reached.
 #
-# The CPU and handover steps are the development station's (../initramfs/init).
+# The CPU and handover steps are the development station's (../initramfs/init). The Cosmo
+# Communicator starts with this too: its CPU frequency driver is built in, so it skips those.
 export PATH=/bin
 bb=/bin/busybox
 $bb mount -t devtmpfs -o nosuid,mode=0755 devtmpfs /dev
@@ -26,8 +27,13 @@ $bb --install -s /bin
 if $bb mount -o remount,size=1g /; then status root=tmpfs-1g; else status root=unbounded; fi
 status "release=$($bb uname -r)"
 status "boot_id=$($bb cat /proc/sys/kernel/random/boot_id)"
-# The charging guard is built into the charger driver; nothing else stops charging below 60 C.
-if [ -e /sys/class/power_supply/bq25890-charger-0/charge_control_end_threshold ]; then
+device=Gemini
+! $bb grep -qa mediatek,mt6771 /proc/device-tree/compatible || device=Cosmo
+# The charging guard is built into the Gemini's charger driver; nothing else there stops charging
+# below 60 C.
+if [ $device = Cosmo ]; then
+    :
+elif [ -e /sys/class/power_supply/bq25890-charger-0/charge_control_end_threshold ]; then
     status charge-guard=bound
 else
     status charge-guard=MISSING
@@ -38,7 +44,7 @@ $bb loadkmap </etc/gemini-us.bkeymap
 # A fixed console cursor: the flag is fbcon's own, so it stays through the handover.
 $bb echo 0 >/sys/class/graphics/fbcon/cursor_blink
 
-# The Gemini's own storage, read-only: the disk and each partition.
+# The device's own storage, read-only: the disk and each partition.
 waited=0
 while ! [ -e /sys/class/block/mmcblk0 ] && [ "$waited" -lt 10 ]; do
     $bb sleep 1
@@ -51,7 +57,7 @@ for disk in /sys/class/block/mmcblk0 /sys/class/block/mmcblk0p*; do
 done
 status "emmc=$emmc"
 
-# The card's system: exactly one partition named gemini-arch, off the Gemini's own storage.
+# The card's system: exactly one partition named gemini-arch, off the device's own storage.
 # It starts only on a normal start, since LK leaves lk, nvram and boot writable in the other
 # modes; and not if a key is held while the image starts. There is no wait for one: a held
 # key repeats, so its characters are queued on the console by now. Shift, Ctrl, Fn and the
@@ -78,6 +84,8 @@ while :; do
     waited=$((waited + 1))
 done
 mode=$($bb od -A n -t u4 -j 8 -N 4 /sys/firmware/devicetree/base/chosen/atag,boot 2>/dev/null | $bb tr -d ' ')
+# Whether the Cosmo's LK leaves this word too is not known yet; the Gemini's does.
+[ $device = Gemini ] || mode=${mode:-0}
 # -t 0 would miss the queued characters: it looks before read leaves line mode.
 held=
 # shellcheck disable=SC3045 # busybox ash has read -t and -n
@@ -94,7 +102,7 @@ elif [ "$mode" != 0 ]; then
     say 'This is not a normal start. Unplug the charger, power off and start again with the same keys.'
 elif [ "$emmc" != read-only ]; then
     status card=refused emmc-writable
-    say "The Gemini's own storage could not be made read-only."
+    say "The $device's own storage could not be made read-only."
 elif [ -n "$held" ]; then
     status card=left-for-the-shell
     say 'A key was held: staying in the shell.'
@@ -109,7 +117,7 @@ else
 fi
 
 modules=/lib/modules/$($bb uname -r)
-if [ -n "$start" ] && ! [ -e "$new/etc/gemini/no-cpufreq" ]; then
+if [ -n "$start" ] && [ $device = Gemini ] && ! [ -e "$new/etc/gemini/no-cpufreq" ]; then
     # The A72s load before the CPU frequency modules, because the cluster clock driver keeps
     # the words it finds at its probe and bringing the A72s up changes some of them. Both go
     # down again below; gemini-base's cpu-profile brings them back on the charger.

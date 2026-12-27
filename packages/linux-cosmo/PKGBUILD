@@ -1,0 +1,68 @@
+# SPDX-License-Identifier: 0BSD
+# The Cosmo Communicator's kernel: Linux with the patches and the configuration of
+# cosmo-communicator-mainline, built by its own kernel/7.4/build, which fetches Linux and
+# cosmo-linux618, whose hardware support it merges in, at the commits it names.
+# A Cosmo does not need this package: cosmo-boot packs its kernel, device tree and modules into the
+# image for the boot partition. So a new one takes a new cosmo-boot as well.
+# Before a release: that repository is private, and the source package does not hold what the build
+# fetches, which the GPL asks for.
+pkgbase=linux-cosmo
+pkgname=(linux-cosmo linux-cosmo-headers)
+pkgver=7.4
+pkgrel=1
+pkgdesc='Linux for the Cosmo Communicator'
+arch=('aarch64')
+url='https://github.com/ixoo/cosmo-communicator-mainline'
+license=('GPL-2.0-only')
+# The configuration in the kernel names pahole's version, so it is always there.
+makedepends=('bc' 'cpio' 'dtc' 'gettext' 'git' 'libelf' 'openssl' 'pahole' 'perl' 'python' 'tar' 'xz')
+options=('!debug' '!strip')
+_commit=d31b34030004a3fb7f9346eaff55aeb756883bb7
+source=("git+https://github.com/ixoo/cosmo-communicator-mainline.git#commit=$_commit")
+sha256sums=(SKIP)
+
+build() {
+    cd cosmo-communicator-mainline
+    # The same build gives the same kernel, whoever makes it. The date is Linux 7.4's.
+    export KBUILD_BUILD_USER=gemini-pda KBUILD_BUILD_HOST=devvm KBUILD_BUILD_VERSION=1
+    export KBUILD_BUILD_TIMESTAMP='@KDATE@'
+    kernel/7.4/build full
+}
+
+package_linux-cosmo() {
+    pkgdesc='Linux for the Cosmo Communicator, as cosmo-boot takes it: a Cosmo needs only cosmo-boot'
+    cd cosmo-communicator-mainline
+    # The layout of linux-gemini, which image/compose-cosmo.py reads too.
+    local dir=$pkgdir/usr/lib/gemini/linux
+    install -Dm644 out/7.4-full/Image.gz "$dir/Image.gz"
+    install -Dm644 out/7.4-full/cosmo-full.dtb "$dir/dtbs/mediatek/cosmo-full.dtb"
+    install -Dm644 build/obj-7.4-full/.config "$dir/kernel.config"
+    install -dm755 "$dir/modules"
+    tar -xf out/7.4-full/modules.tar --no-same-owner -C "$dir/modules"
+}
+
+package_linux-cosmo-headers() {
+    pkgdesc='Headers and scripts to build modules for linux-cosmo'
+    depends=('pahole')
+    local source=$srcdir/cosmo-communicator-mainline/build/linux-7.4-full
+    local object=$srcdir/cosmo-communicator-mainline/build/obj-7.4-full file
+    # As linux-gemini-headers, but from a source and a build directory: what was generated goes on top.
+    local dir=$pkgdir/usr/src/linux-$(<"$object/include/config/kernel.release")
+    cd "$source"
+    install -Dt "$dir" -m644 Makefile "$object"/{.config,Module.symvers,System.map}
+    install -Dt "$dir/kernel" -m644 kernel/Makefile
+    install -Dt "$dir/arch/arm64" -m644 arch/arm64/Makefile
+    cp -t "$dir" -a scripts include
+    cp -t "$dir/arch/arm64" -a arch/arm64/include
+    find . -path ./scripts -prune -o -name 'Kconfig*' -exec install -Dm644 {} "$dir/{}" \;
+    cp -t "$dir" -a "$object"/{scripts,include}
+    cp -t "$dir/arch/arm64" -a "$object/arch/arm64/include"
+    install -Dt "$dir/arch/arm64/kernel" -m644 "$object/arch/arm64/kernel/asm-offsets.s"
+    find "$dir" -type l ! -exec test -e {} \; -delete
+    find "$dir" -type f -name '*.o' -delete
+    while read -rd '' file; do
+        case $(file -bi "$file") in
+        application/x-executable*|application/x-pie-executable*) strip --strip-all "$file" ;;
+        esac
+    done < <(find "$dir" -type f -perm -u+x -print0)
+}

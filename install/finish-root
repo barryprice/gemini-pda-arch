@@ -40,7 +40,7 @@ pac() { pacman --config "$conf" --noconfirm --noprogressbar "$@"; }
 log=/var/log/gemini-finish.log
 page=/run/setup
 mkdir -p "$page"
-for base in /var/cache/pacman/pkg/gemini-base-*.pkg.tar.*z; do
+for base in /var/cache/pacman/pkg/{gemini,cosmo}-base-*.pkg.tar.*z; do
 	bsdtar -xf "$base" -C "$page" --strip-components 3 usr/lib/gemini/setup-progress 2>/dev/null || true
 	bsdtar -xOf "$base" usr/share/gemini/setup/progress-page.gz 2>/dev/null | gzip -dc >"$page/page" 2>/dev/null || true
 done

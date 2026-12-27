@@ -1,0 +1,32 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# Load one group of the Cosmo's drivers. The modules come from the boot image; gemini-modules
+# indexes them, so modprobe pulls in their dependencies. The orders are those tested on the Cosmo.
+# Prints one word: the group, or what stopped it.
+# usage: hw-load gpu|touch|sensors|lights|camera|cpubus|bluetooth
+case "$1" in
+gpu) modules=panfrost ;;
+touch) modules=novatek-nvt-ts ;;
+sensors) modules='mt6577_auxadc bmi160_spi af6133e stk3310' ;;
+lights) modules='leds-aw9524 leds-mt6370-rgb leds-cosmo-kbd pwm-vibra regulator-haptic' ;;
+camera) modules='gc5035 dw9714 s5k2x7 mtk_seninf mtk-camsv leds-mt6370-flash' ;;
+cpubus) modules='governor_passive mtk-cci-devfreq' ;;
+bluetooth) modules='bluetooth rfcomm hci_stp' ;;
+*)
+    echo usage
+    exit 2
+    ;;
+esac
+# Bluetooth uses the radio chip, which gemini-wifi switches on once a country is set.
+if [ "$1" = bluetooth ] && [ ! -d /sys/module/wmt_drv ]; then
+    echo needs-connectivity
+    exit 0
+fi
+for module in $modules; do
+    if ! modprobe "$module"; then
+        echo "$module-failed"
+        exit 1
+    fi
+done
+if [ "$1" = bluetooth ]; then /usr/lib/gemini/bluetooth-address || exit 1; fi
+echo "$1"

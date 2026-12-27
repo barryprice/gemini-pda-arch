@@ -20,7 +20,7 @@ printf '\033[H\033[2J\033[3J'
 # draw them. Without a page after a minute and a half, or after an error, the text below asks.
 run=/run/gemini-setup
 pages() {
-    [ -e /dev/dri/card0 ] && [ ! -e "$state/no-graphical-setup" ] || return 1
+    compgen -G "/dev/dri/card*" >/dev/null && [ ! -e "$state/no-graphical-setup" ] || return 1
     rm -rf "$run"
     mkdir -m 700 "$run"
     cp /usr/share/gemini/xkb/us.xkb "$run/keymap.xkb"
@@ -53,18 +53,11 @@ read -r -p "Press Enter to accept this and go on, or type off to switch off: " a
 [ "$answer" != off ] || { systemctl poweroff; sleep 60; }
 echo
 # What cannot work without its file from the Gemini's own system (install/gemian-firmware).
-firmware=/usr/lib/firmware/mediatek/mt6797
-lacks() { # WHAT FILE...
-    local what=$1 file
-    shift
-    for file; do
-        [ -e "$firmware/$file" ] || { echo "Without $file: no $what."; return; }
+while IFS=: read -r what files; do
+    for file in $files; do
+        [ -e "/usr/lib/firmware/$file" ] || { echo "Without ${file##*/}: no $what."; break; }
     done
-}
-lacks "Wi-Fi, Bluetooth, FM or GPS" ROMv3_patch_1_0_hdr.bin ROMv3_patch_1_1_hdr.bin WIFI_RAM_CODE_6797 WIFI.storage
-lacks "FM radio" mt6631_fm_v1_patch.bin mt6631_fm_v1_coeff.bin
-lacks "GPS" gnss_dsp_6797.bin
-lacks "deep sleep, so the battery empties faster while it sleeps" pcm_suspend.bin pcm_sodi.bin
+done </usr/share/gemini/firmware-needs
 # The keyboard layout first, so everything typed after it, passwords included, types
 # the same here, on the console later and in Umbriel: one of Gemian's Gemini layouts,
 # loaded on this console at once and kept for the console and for Umbriel. Two-group
@@ -75,7 +68,7 @@ awk -F '\t' '{ printf "  %-7s %s\n", $1, $2 }' "$layouts"
 while :; do
     read -r -p "Keyboard layout (empty keeps us): " layout
     layout=${layout:-us}
-    [[ "$layout" =~ ^[a-z_]+$ ]] && [ -e "/usr/share/gemini/xkb/$layout.xkb" ] && break
+    [[ "$layout" =~ ^[a-z_-]+$ ]] && [ -e "/usr/share/gemini/xkb/$layout.xkb" ] && break
     echo "Type one of the codes on the left."
 done
 "$apply" keyboard "$layout"

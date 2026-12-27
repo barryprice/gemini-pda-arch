@@ -30,16 +30,18 @@ for recipe in "$here"/packages/*/PKGBUILD; do
 	0) build+=("$(basename "$(dirname "$recipe")")") ;;
 	$((${#names[@]} + 1)))
 		keep+=("${files[@]}")
-		[ "$base" != gemini-boot ] ||
+		[[ "$base" != *-boot ]] ||
 			mapfile -t -O "${#keep[@]}" keep < <(awk '$2 ~ /^sources\// && $2 !~ /\.src\.tar\./ { print $2 }' "$work/SHA256SUMS")
 		;;
 	*) echo "release-plan: $base $version is published incompletely" >&2; exit 1 ;;
 	esac
 done
-case " ${build[*]} " in
-*' gemini-boot '*) ;;
-*' linux-gemini '*) echo "release-plan: the new linux-gemini needs a new gemini-boot, which holds it" >&2; exit 1 ;;
-esac
+for device in gemini cosmo; do
+	case " ${build[*]} " in
+	*" $device-boot "*) ;;
+	*" linux-$device "*) echo "release-plan: the new linux-$device needs a new $device-boot, which holds it" >&2; exit 1 ;;
+	esac
+done
 [ "${#build[@]}" -eq 0 ] || printf '%s\n' "${build[@]}"
 [ "$#" -gt 0 ] || exit 0
 mkdir -p "$1/repo" "$1/sources"

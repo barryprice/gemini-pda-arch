@@ -1,0 +1,46 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# CPU profiles: the top rate of each cluster, and how soon schedutil may change a rate again. The
+# desktop sets them through power-profiles.c.
+#   power-save   the A53s, CPUs 0-3, at most 1248 MHz and the A73s, CPUs 4-7, at most 1131 MHz. Not
+#                measured on the Cosmo yet: about 60 % of the top rate, where a cycle costs less
+#   balanced     no cap
+#   performance  as balanced, with a quicker schedutil, and Wi-Fi without power save on the charger
+# The caps are cpufreq's user limits, so the thermal limits still apply under them. A profile lasts
+# until the next one or a reboot; power-profiles puts the desktop's choice back.
+# usage: cpu-profile power-save|balanced|performance|status
+set -u
+cpus=/sys/devices/system/cpu/cpufreq
+run=/run/gemini
+mkdir -p "$run"
+status() {
+    echo "profile=$(cat "$run/cpu-profile" 2>/dev/null || echo balanced)"
+    for p in 0 4; do echo "policy$p max=$(cat "$cpus/policy$p/scaling_max_freq" 2>/dev/null)"; done
+}
+failed=0
+cap() { # POLICY KHZ, 0 for no cap
+    khz=$2
+    [ "$khz" != 0 ] || khz=$(cat "$cpus/policy$1/cpuinfo_max_freq")
+    echo "$khz" 2>/dev/null >"$cpus/policy$1/scaling_max_freq" ||
+        { echo "cpu-profile: policy$1 refused $khz" >&2; failed=1; }
+}
+little=0 big=0 rate=10000
+case "${1:-}" in
+status) status; exit 0 ;;
+power-save) little=1248000 big=1131000 ;;
+balanced) ;;
+performance) rate=2000 ;;
+*) echo "usage: cpu-profile power-save|balanced|performance|status" >&2; exit 2 ;;
+esac
+exec 9>"$run/cpu-profile.lock"
+flock 9
+cap 0 "$little"
+cap 4 "$big"
+# One for all CPUs, or one per cluster.
+for file in "$cpus"/schedutil/rate_limit_us "$cpus"/policy*/schedutil/rate_limit_us; do
+    [ ! -e "$file" ] || echo "$rate" >"$file"
+done
+echo "$1" >"$run/cpu-profile"
+/usr/lib/gemini/wifi-power-save
+status
+exit "$failed"

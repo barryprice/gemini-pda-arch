@@ -4,7 +4,8 @@
 # own updates use, on an aarch64 Linux host.
 # usage: sudo build-packages.sh CACHE_DIR OUTPUT_DIR [PACKAGE...]
 #   PACKAGE   directories under packages/; all of them by default. The list of OUTPUT_DIR/repo
-#             takes in what is there already, and gemini-boot's image the linux-gemini there.
+#             takes in what is there already, and gemini-boot's image the linux-gemini there,
+#             cosmo-boot's the linux-cosmo.
 #
 # OUTPUT_DIR/repo holds the packages with gemini.db and gemini.files, to publish as they are.
 # OUTPUT_DIR/sources holds each package's recipe with every source it used, and those of BusyBox
@@ -18,10 +19,11 @@ set -euo pipefail
 FINGERPRINT=68B3537F39A313B3E574D06777193F152BDBE6A6
 URL=http://os.archlinuxarm.org/os/ArchLinuxARM-aarch64-latest.tar.gz
 # In this order: mpv builds against libplacebo, gemini-boot holds linux-gemini, and gemini-base
-# depends on the rest.
-ALL=(umbriel noctalia libplacebo mpv libva-v4l2-request libcamera gnss-mt6797d linux-gemini gemini-boot gemini-base)
+# depends on the rest. The Cosmo's four after the Gemini's: the other packages are for both.
+ALL=(umbriel noctalia libplacebo mpv libva-v4l2-request libcamera gnss-mt6797d linux-gemini gemini-boot gemini-base
+     libcamera-mt6771 linux-cosmo cosmo-boot cosmo-base)
 
-[ "$#" -ge 2 ] || { sed -n '5,7p' "$0" >&2; exit 2; }
+[ "$#" -ge 2 ] || { sed -n '5,8p' "$0" >&2; exit 2; }
 [ "$(id -u)" = 0 ] || { echo "build-packages: run as root" >&2; exit 2; }
 [ "$(uname -m)" = aarch64 ] || { echo "build-packages: needs an aarch64 host" >&2; exit 2; }
 # The mounts below end with this namespace, so nothing is left mounted under CACHE_DIR.
@@ -92,16 +94,24 @@ for name in "${list[@]}"; do
 	cp -R "$dir"/. "$build/src/"
 	case $name in
 	gemini-base) cp "$here/image/initramfs/audio-start" "$here/image/initramfs/display-start" "$build/src/" ;;
-	gemini-boot)
-		"$here/image/release/build-image.sh" "$out"/repo/linux-gemini-[0-9]*.pkg.tar.xz "$cache/image" "$out" >"$out/image.log" 2>&1 ||
+	cosmo-base)
+		# Gemini's first, then the Cosmo's own over them (its PKGBUILD).
+		cp -R "$here"/packages/gemini-base/. "$build/src/"
+		mv "$build/src/PKGBUILD" "$build/src/gemini-base.PKGBUILD"
+		cp -R "$dir"/. "$build/src/"
+		;;
+	gemini-boot | cosmo-boot)
+		device=${name%-boot}
+		cp "$here"/packages/gemini-boot/{flash-boot,boot-write,boot-update,gemini-boot.hook} "$build/src/"
+		"$here/image/release/build-image.sh" "$device" "$out/repo/linux-$device"-[0-9]*.pkg.tar.xz "$cache/image" "$out" >"$out/image.log" 2>&1 ||
 			{ tail -20 "$out/image.log" >&2; echo "build-packages: the boot image failed" >&2; exit 1; }
-		cp "$cache/image/boot2/boot2-padded.img" "$build/src/boot2.img"
+		cp "$cache/image/boot.img" "$build/src/boot2.img"
 		;;
 	esac
 	# The recipes are this repository's own, which makepkg sources anyway. Ours need each other
 	# only to run, apart from libplacebo, installed below.
 	# shellcheck disable=SC1091,SC2154 # sourced at run time; arrays the PKGBUILD defines
-	deps=$(cd "$dir" && . ./PKGBUILD && echo "${makedepends[*]:-}" && [ "$name" = gemini-base ] || echo "${depends[*]:-}")
+	deps=$(cd "$dir" && . ./PKGBUILD && echo "${makedepends[*]:-}" && [[ "$name" = *-base ]] || echo "${depends[*]:-}")
 	# shellcheck disable=SC2086 # the dependency list splits on purpose
 	[ -z "${deps//[[:space:]]/}" ] || pac -S --needed --asdeps $deps
 	if [ "$name" = mpv ]; then

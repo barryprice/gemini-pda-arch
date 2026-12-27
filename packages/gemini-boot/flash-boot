@@ -1,32 +1,37 @@
 #!/bin/sh
 # SPDX-License-Identifier: MIT
 # shellcheck shell=dash
-# Write a boot image to boot2 or boot3. usage: flash-boot IMAGE SHA256 [boot2|boot3]
+# Write a boot image to the Gemini's boot2 or boot3, or the Cosmo's MAINLINE.
+# usage: flash-boot IMAGE SHA256 [boot2|boot3|MAINLINE]
 # Installed as /usr/lib/gemini/flash-boot; until gemini-boot 7.3.8-7 it was /usr/bin/flash-boot2.
 # It runs in the station's RAM root, on the card's system and in gemini-install's Alpine
 # environment under Gemian, with busybox or the usual tools.
-# Refuses unless the image is exactly 16 MiB with that SHA-256, and exactly
+# Refuses unless the image is exactly the partition's size, 16 MiB on the Gemini and
+# 32 MiB on the Cosmo, with that SHA-256, and exactly
 # one mmcblk0 partition has that name: matching sysfs and node numbers,
-# 16 MiB, writable (lifting a software read-only flag on it alone),
+# that size, writable (lifting a software read-only flag on it alone),
 # not mounted, not swap. Records the predecessor checksum,
 # skips an already matching partition, writes with fsync, drops the page
 # cache and requires a matching full readback. Selecting it at the next
 # boot stays a physical owner action.
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin
 set -eu
-SIZE=16777216
 log() { echo "flash-boot: $*" | tee -a /run/flash-boot.log >/dev/kmsg; }
 fail() { log "refused: $*"; echo "flash-boot: refused: $*" >&2; exit 2; }
 
-[ "$#" -eq 2 ] || [ "$#" -eq 3 ] || { echo "usage: flash-boot IMAGE SHA256 [boot2|boot3]" >&2; exit 2; }
+[ "$#" -eq 2 ] || [ "$#" -eq 3 ] || { echo "usage: flash-boot IMAGE SHA256 [boot2|boot3|MAINLINE]" >&2; exit 2; }
 image=$1
 expected=$2
 name=${3:-boot2}
-case $name in boot2 | boot3) ;; *) fail "not boot2 or boot3" ;; esac
+case $name in
+boot2 | boot3) SIZE=16777216 ;;
+MAINLINE) SIZE=33554432 ;;
+*) fail "not boot2, boot3 or MAINLINE" ;;
+esac
 case "$expected" in *[!0-9a-f]*|'') fail "malformed checksum" ;; esac
 [ "${#expected}" -eq 64 ] || fail "malformed checksum"
 [ -f "$image" ] && [ ! -L "$image" ] || fail "image is not a regular file"
-[ "$(stat -c %s "$image")" -eq "$SIZE" ] || fail "image is not 16 MiB"
+[ "$(stat -c %s "$image")" -eq "$SIZE" ] || fail "image is not $((SIZE / 1048576)) MiB"
 actual=$(sha256sum "$image")
 [ "${actual%% *}" = "$expected" ] || fail "image checksum mismatch"
 
@@ -46,7 +51,7 @@ dev=/dev/$part
 number=$(cat "$sys/dev")
 node=$(stat -c '%t:%T' "$dev")
 [ "$number" = "$((0x${node%:*})):$((0x${node#*:}))" ] || fail "$dev does not match sysfs"
-[ "$(($(cat "$sys/size") * 512))" -eq "$SIZE" ] || fail "$dev is not 16 MiB"
+[ "$(($(cat "$sys/size") * 512))" -eq "$SIZE" ] || fail "$dev is not $((SIZE / 1048576)) MiB"
 # A persistent root's handover sets the eMMC and each of its partitions read-only
 # (experiments/2026-11-06-gemini-arch-root). The disk's flag also makes every
 # partition read-only, so for the write it is lifted along with its own, and

@@ -2,9 +2,11 @@
 # SPDX-License-Identifier: MIT
 # Copy the device firmware the mainline drivers use from the owner's own Gemian system, or from
 # what planet-firmware fetched, into a mounted root, at /usr/lib/firmware/mediatek/mt6797/.
-# See docs/hardware/firmware.md.
+# See docs/hardware/firmware.md. With --cosmo, the same for a Cosmo Communicator: its files go to
+# /usr/lib/firmware, and its records to where the Wi-Fi driver reads them, /mnt/vendor/nvdata.
 #
 # usage: gemian-firmware SOURCE ROOT [RECORD [BTRECORD]]
+#        gemian-firmware --cosmo SOURCE ROOT [RECORDS]
 #   SOURCE  Gemian's Android system: its ext4 image (on the station, /mnt/data/data/system.img,
 #           from the linux partition init mounts read-only), or a directory holding vendor/.
 #           planet-firmware makes such a directory from Planet Computers' own package.
@@ -15,6 +17,7 @@
 #           is never printed. An empty RECORD skips it.
 #   BTRECORD  the device's 66-byte Bluetooth record, nvdata's APCFG/APRDEB/BT_Addr, which holds
 #           its Bluetooth address. Copied as BT_Addr.storage the same way.
+#   RECORDS the Cosmo's nvdata directory APCFG/APRDEB, with WIFI, WIFI_CUSTOM and BT_Addr.
 #
 # Every file is checked against its known SHA-256 before it is put in place. A file already in
 # place is checked and never replaced. An image is read through a read-only loop device and a
@@ -37,14 +40,34 @@ pcm_suspend.bin vendor/firmware/pcm_suspend.bin d6e8a0b8851e78e95891c995605ffbf2
 pcm_sodi.bin vendor/firmware/pcm_sodi.bin dda8cca1e110d57137afb8ef4957da758c19d38db45ea2bb30bc7133cc122ae4
 gnss_dsp_6797.bin vendor/lib/libmnl.so a99cacea8b7509d310d2b66e29fe71f3ed5c6b775c0a8a825f1c6a021370f497 gnss
 '
+# The Cosmo's libmnl.so is b179f09e...10b0.
+COSMO_FILES='
+ROMv4_be_patch_1_0_hdr.bin vendor/firmware/ROMv4_be_patch_1_0_hdr.bin 3c2b0e821aeacb92729b1195143445a27e4fde8e912f1f3f68f4be013be2e9e7
+ROMv4_be_patch_1_1_hdr.bin vendor/firmware/ROMv4_be_patch_1_1_hdr.bin 74985a5faee255ad13bb7cbb4fa0bdf2aab8f20e8f63d7bafee2baa651ac9f04
+WIFI_RAM_CODE_6759 vendor/firmware/WIFI_RAM_CODE_6759 428a78eae66cf54bbfec1789b386bb54adb33063aece74462d32f4ff61d19f71
+WMT_SOC.cfg vendor/firmware/WMT_SOC.cfg ea673ab15c936ebf98a6ab356685528173e9458f7069cc50064363ebe551cf32
+gnss_dsp_6771.bin vendor/lib/libmnl.so d971b3f3426d1ff14dacfc862f746c0f553d03a9d55f4fba317b98d236c6bc3f gnss
+'
 
-[ "$#" -ge 2 ] && [ "$#" -le 4 ] || { echo "usage: gemian-firmware SOURCE ROOT [RECORD [BTRECORD]]" >&2; exit 2; }
+usage() { echo "usage: gemian-firmware SOURCE ROOT [RECORD [BTRECORD]], or --cosmo SOURCE ROOT [RECORDS]" >&2; exit 2; }
+cosmo=
+[ "${1:-}" != --cosmo ] || { cosmo=1; shift; }
+[ "$#" -ge 2 ] && [ "$#" -le "$((cosmo ? 3 : 4))" ] || usage
 source=$1
 root=$2
 record=${3:-}
 btrecord=${4:-}
 [ -d "$root/usr/lib" ] || { echo "gemian-firmware: $root has no usr/lib" >&2; exit 2; }
 dir=$root/usr/lib/firmware/mediatek/mt6797
+# Where libmnl.so has the descriptor and the two tables, and what the header says of the systems
+# to receive (byte 58), with its last eight bytes.
+desc=2008661 rows=$((0xd2c00)) table=$((0xd2f16)) systems=7 last='72 73 74 75 76 77 78 79'
+if [ -n "$cosmo" ]; then
+	FILES=$COSMO_FILES
+	dir=$root/usr/lib/firmware
+	# GPS and GLONASS; the antenna amplifier is on pin 155.
+	desc=$((0x2bf206)) rows=$((0x105d80)) table=$((0x106060)) systems=3 last='155 8 0 0 76 77 78 79'
+fi
 mnt=
 loop=
 
@@ -67,13 +90,12 @@ sum() { sha256sum "$1" | cut -d' ' -f1; }
 # size in words, two DSP addresses and a key. The rest of the header comes from two tables in
 # libmnl.so and values it derives from the 26 MHz crystal. The result's hash is checked as usual.
 gnss_dsp() {
-	desc=2008661
 	{
 		od -An -v -tu1 -j "$desc" -N 8 "$1" | sed 's/^/D /'
-		od -An -v -tu1 -j $((0xd2c00 + 5 * 72)) -N 72 "$1" | sed 's/^/R /'
-		od -An -v -tu1 -j $((0xd2f16)) -N 20 "$1" | sed 's/^/T /'
+		od -An -v -tu1 -j $((rows + 5 * 72)) -N 72 "$1" | sed 's/^/R /'
+		od -An -v -tu1 -j "$table" -N 20 "$1" | sed 's/^/T /'
 		od -An -v -tu1 -j $((desc + 8)) -N 61440 "$1" | sed 's/^/I /'
-	} | awk '
+	} | awk -v cosmo="$cosmo" -v systems="$systems" -v last="$last" '
 	function rnd(x,  f, c) { f = int(x); if (x < 0 && f != x) f--; c = (f == x) ? f : f + 1; return (x < (f + c) * 0.5) ? f : c }
 	function w(o, v) { h[o] = v % 256; h[o + 1] = int(v / 256) % 256 }
 	$1 == "D" { for (i = 2; i <= NF; i++) d[nd++] = $i; next }
@@ -86,7 +108,7 @@ gnss_dsp() {
 		h[0] = 26; w(6, int(clk / 57600)); w(8, int(clk / 38400))
 		for (i = 0; i < 8; i++) h[14 + i] = d[i]
 		frags = int((n + 8 + 1391) / 1400)
-		for (i = 0; i < frags; i++) count += st[i] >= 14 ? 2 : 1
+		for (i = 0; i < frags; i++) count += st[i] >= 14 && !cosmo ? 2 : 1
 		w(22, count); h[28] = 5
 		# Values libmnl derives from the crystal; two come from its tables (26 MHz is entry 2).
 		k = int(1571328000 / clk); v8 = rnd(((1571328000 - clk * k) * 16777216) / clk)
@@ -96,10 +118,10 @@ gnss_dsp() {
 		w(40, t[2] + 256 * t[3]); w(42, t[12] + 256 * t[13])
 		w(44, int(v9 / 65536)); w(46, v9 % 65536); w(48, int(v10 / 65536)); w(50, v10 % 65536)
 		w(52, int(v11 / 65536)); w(54, v11 % 65536); w(56, clk / 1000 - 1)
-		h[58] = 7
+		h[58] = systems
 		# The crystal row: 18 words at a 4-byte stride, words 5 to 8 taken from one byte.
 		for (i = 0; i < 18; i++) w(62 + 2 * i, (i >= 5 && i <= 8) ? r[4 * i + 1] : r[4 * i] + 256 * r[4 * i + 1])
-		for (i = 0; i < 8; i++) h[98 + i] = 72 + i
+		split(last, l, " "); for (i = 0; i < 8; i++) h[98 + i] = l[i + 1]
 		for (i = 0; i < 106; i++) printf "\\0%03o", h[i]
 		print ""
 	}' | { read -r esc; printf '%b' "$esc"; }
@@ -187,6 +209,16 @@ copy_record() {
 		fi
 	fi
 }
+if [ -n "$cosmo" ] && [ -n "$record" ]; then
+	dir=$root/mnt/vendor/nvdata/APCFG/APRDEB
+	mkdir -p "$dir"
+	chmod 700 "$root/mnt/vendor"
+	copy_record "$record/WIFI" WIFI 1026
+	copy_record "$record/WIFI_CUSTOM" WIFI_CUSTOM 6
+	copy_record "$record/BT_Addr" BT_Addr 112
+	sync
+	leave "$status"
+fi
 [ -z "$record" ] || copy_record "$record" WIFI.storage 514
 [ -z "$btrecord" ] || copy_record "$btrecord" BT_Addr.storage 66
 sync

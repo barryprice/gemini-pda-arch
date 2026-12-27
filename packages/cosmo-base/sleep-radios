@@ -1,0 +1,39 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# systemd-sleep hook. Before a sleep it stops what uses the radio chip and switches Wi-Fi off, which
+# can otherwise wake the Cosmo or keep it from sleeping, and sets how the Cosmo sleeps: until
+# the lid opens or a key is pressed, at most an hour at a time. The watchdog is off meanwhile, so a
+# sleep that hangs needs a restart by hand. After it, the radio comes back on its own, about 2 s
+# later, without holding up the screen.
+# usage (from systemd-sleep): sleep-radios pre|post suspend|hibernate|...
+state=/run/gemini/sleep-radios
+switch=/dev/wmtWifi
+units='iwd bluetooth gnss-mt6797'
+case "$1" in
+pre)
+    mkdir -p "${state%/*}"
+    systemctl stop gemini-radios-back.service 2>/dev/null
+    # What a sleep soon after the last one finds stopped was running before that.
+    [ -e "$state" ] || for unit in $units; do
+        if systemctl -q is-active "$unit.service"; then echo "$unit"; fi
+    done >"$state"
+    for unit in $units; do systemctl stop "$unit.service" 2>/dev/null; done
+    if [ -c "$switch" ]; then timeout 10 sh -c "echo 0 >$switch"; fi
+    spm=/sys/module/cosmo_spm_suspend/parameters
+    if [ -e "$spm/enable" ]; then
+        echo 3600 >"$spm/wake_s"
+        echo 0 >"$spm/keep_wdt"
+        echo N 2>/dev/null >/sys/module/mtk_wdt/parameters/keep_in_sleep
+        echo 1 >"$spm/enable"
+    fi
+    ;;
+post)
+    systemd-run -q --no-block --collect --unit=gemini-radios-back "$0" back
+    ;;
+back)
+    if [ -c "$switch" ]; then echo 1 >"$switch"; fi
+    while read -r unit; do systemctl start "$unit.service"; done <"$state"
+    rm -f "$state"
+    ;;
+esac
+exit 0

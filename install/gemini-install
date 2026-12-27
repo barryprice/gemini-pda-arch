@@ -1,18 +1,19 @@
 #!/bin/sh
 # SPDX-License-Identifier: MIT
 # shellcheck shell=dash
-# Puts the Gemini PDA's Arch Linux system on a microSD card, from Gemian on the Gemini itself.
+# Puts the Arch Linux system for the Gemini PDA or the Cosmo Communicator on a microSD card, from
+# Gemian on the device itself. It sees which of the two it runs on.
 # usage: sudo ./gemini-install            make the card and write the boot image
 #        sudo ./gemini-install restore    put back what the boot partition held before
 #
-# What it changes: the microSD card, which it erases, and one boot partition, boot2 or boot3 as
-# its user chooses, whose contents it first saves in /var/lib/gemini-install on Gemian. It never
-# writes the only copy of the Gemian that runs. Nothing else on the Gemini is written.
+# What it changes: the microSD card, which it erases, and one boot partition, on the Gemini boot2 or
+# boot3 as its user chooses, on the Cosmo MAINLINE, whose contents it first saves in /var/lib/gemini-install on Gemian. It never
+# writes the only copy of the Gemian that runs. Nothing else on the device is written.
 #
 # Where things come from: Arch Linux ARM's own root archive and packages, checked with its
 # signing keys; this project's packages, from its GitHub release, checked with its own keys,
 # gemini.gpg and the post-quantum gemini-mldsa.pub; the firmware and the Wi-Fi and Bluetooth records, from this
-# Gemini's own Gemian. The tools it needs run in a temporary Alpine Linux folder, as Gemian's
+# device's own Gemian. The tools it needs run in a temporary Alpine Linux folder, as Gemian's
 # are from 2017. Gemian's kernel is too old for Arch's programs, so the packages are only
 # downloaded here: the card installs them at its first start.
 set -eu
@@ -26,9 +27,18 @@ ARCH_URL=$ARCH_MIRROR/os
 ARCH_TAR=ArchLinuxARM-aarch64-latest.tar.gz
 ARCH_KEY=68B3537F39A313B3E574D06777193F152BDBE6A6
 ROOT_TYPE=b921b045-1df0-41c3-af44-4c6f280d3fae
-PACKAGES='iwd iw wireless-regdb sudo gemini-base gemini-boot gnss-mt6797d'
 REPO=${GEMINI_REPO:-https://github.com/ixoo/gemini-pda-arch/releases/download/packages}
 SAVED=/var/lib/gemini-install
+
+if tr '\0' '\n' </proc/device-tree/compatible 2>/dev/null | grep -qi '^mediatek,mt6771$'; then
+	device=cosmo short=Cosmo long='Cosmo Communicator'
+	boots='DEBIAN_KDE MAINLINE' targets=MAINLINE nvdata_at=/mnt/vendor/nvdata
+else
+	device=gemini short=Gemini long='Gemini PDA'
+	boots='boot boot2 boot3' targets='boot2 boot3' nvdata_at=/nvdata
+fi
+# The two -base packages hold each device's setup, the -boot ones its kernel in a boot image.
+PACKAGES="iwd iw wireless-regdb sudo $device-base $device-boot gnss-mt6797d"
 
 die() { echo "gemini-install: $*" >&2; exit 1; }
 step() { printf '\n== %s\n' "$*"; }
@@ -48,7 +58,9 @@ number() { dd if="$1" bs=1 skip="$2" count=4 2>/dev/null | od -An -tu4 | tr -d '
 # none, or unknown. The name in the header marks our images; a kernel tells its version.
 holds() { # DEVICE
 	[ "$(dd if="$1" bs=8 count=1 2>/dev/null | tr -d '\0')" = 'ANDROID!' ] || { echo none; return; }
-	[ "$(dd if="$1" bs=1 skip=48 count=12 2>/dev/null | tr -d '\0')" != gemini-obs-P ] || { echo ours; return; }
+	case $(dd if="$1" bs=1 skip=48 count=16 2>/dev/null | tr -d '\0') in
+	gemini-obs-P | cosmo-arch) echo ours; return ;;
+	esac
 	version=$(dd if="$1" bs="$(number "$1" 36)" skip=1 2>/dev/null | head -c "$(number "$1" 8)" |
 		gzip -dc 2>/dev/null | grep -a -o -m 1 'Linux version [0-9][^#]*#.*' | head -n 1 | tr -d '\0')
 	case $version in
@@ -62,10 +74,11 @@ keys() { # PARTITION
 	boot) echo 'without the side key' ;;
 	boot2) echo 'with the side key held' ;;
 	boot3) echo 'with the side key and Esc held' ;;
+	*) echo "by choosing $1 in the start menu" ;;
 	esac
 }
 
-# ---- Inside the Alpine folder: / is Alpine, /gemian is Gemian, /dev and /sys are the Gemini's.
+# ---- Inside the Alpine folder: / is Alpine, /gemian is Gemian, /dev and /sys are the device's.
 if [ "${1:-}" = --inside ]; then
 	card=$2
 	target=$3
@@ -164,18 +177,25 @@ C
 	mkdir -p /card/etc/gemini
 	echo "$target $gemian" >/card/etc/gemini/boot-partitions
 
-	step "Copying this Gemini's firmware"
-	record=
-	[ -f /nvdata/APCFG/APRDEB/WIFI ] && record=/nvdata/APCFG/APRDEB/WIFI
-	# The Bluetooth address; without it the controller keeps a placeholder all Geminis share.
-	btrecord=
-	[ -f /nvdata/APCFG/APRDEB/BT_Addr ] && btrecord=/nvdata/APCFG/APRDEB/BT_Addr
+	step "Copying this $short's firmware"
+	if [ "$device" = cosmo ]; then
+		record=
+		[ -d /nvdata/APCFG/APRDEB ] && record=/nvdata/APCFG/APRDEB
+		set -- --cosmo /android /card "$record"
+	else
+		record=
+		[ -f /nvdata/APCFG/APRDEB/WIFI ] && record=/nvdata/APCFG/APRDEB/WIFI
+		# The Bluetooth address; without it the controller keeps a placeholder all Geminis share.
+		btrecord=
+		[ -f /nvdata/APCFG/APRDEB/BT_Addr ] && btrecord=/nvdata/APCFG/APRDEB/BT_Addr
+		set -- /gemian/data/system.img /card "$record" "$btrecord"
+	fi
 	# Without a part of it the rest still works; the first start says what is missing.
-	"$here/gemian-firmware" /gemian/data/system.img /card "$record" "$btrecord" ||
+	"$here/gemian-firmware" "$@" ||
 		echo 'Some files are missing. The first start says what will not work without them.'
 
 	step 'Writing the boot image'
-	bsdtar -xf /card/var/cache/pacman/pkg/gemini-boot-*-any.pkg.tar.xz -C /tmp usr/lib/gemini/boot2.img usr/lib/gemini/flash-boot
+	bsdtar -xf /card/var/cache/pacman/pkg/$device-boot-*-any.pkg.tar.xz -C /tmp usr/lib/gemini/boot2.img usr/lib/gemini/flash-boot
 	dev=$(partition mmcblk0 "$target") || die "$target is gone"
 	saved=$SAVED/$target-before.img
 	if [ "$(holds "$dev")" = ours ]; then
@@ -191,22 +211,26 @@ C
 	sync
 	umount /card
 	/tmp/usr/lib/gemini/flash-boot /tmp/usr/lib/gemini/boot2.img "$(sum /tmp/usr/lib/gemini/boot2.img)" "$target" ||
-		die "$target was not written. Don't start the Gemini $(keys "$target"). Run: sudo ./gemini-install restore"
+		die "$target was not written. Don't start the $short $(keys "$target"). Run: sudo ./gemini-install restore"
 	exit 0
 fi
 
 # ---- On Gemian.
 here=$(cd "$(dirname "$0")" && pwd)
 [ "$(id -u)" = 0 ] || die "run it with sudo: sudo $0"
-[ "$(uname -m)" = aarch64 ] && tr '\0' '\n' </proc/device-tree/compatible 2>/dev/null | grep -qi '^mediatek,mt6797$' ||
-	die 'this is not a Gemini PDA running Gemian'
-for name in boot boot2 boot3 nvdata linux; do
-	partition mmcblk0 "$name" >/dev/null || die "this Gemini has no single partition named $name"
+[ "$(uname -m)" = aarch64 ] && tr '\0' '\n' </proc/device-tree/compatible 2>/dev/null | grep -qiE '^mediatek,mt67(97|71)$' ||
+	die 'this is not a Gemini PDA or a Cosmo Communicator running Gemian'
+# The Cosmo's bootloader keeps 15 characters of a partition's name, so it never finds this one.
+if [ "$device" = cosmo ] && partition mmcblk0 EMPTY_NORMAL_BOOT_4 >/dev/null; then
+	die "the Cosmo's free boot partition is still named EMPTY_NORMAL_BOOT_4, which its start menu cannot start. Rename it to MAINLINE first; nothing was changed"
+fi
+for name in $boots nvdata linux; do
+	partition mmcblk0 "$name" >/dev/null || die "this $short has no single partition named $name"
 done
 
 if [ "${1:-}" = restore ]; then
 	done=
-	for name in boot2 boot3; do
+	for name in $targets; do
 		saved=$SAVED/$name-before.img
 		# What somebody else has written there since stays.
 		[ -f "$saved" ] && [ "$(holds "$(partition mmcblk0 "$name")")" = ours ] || continue
@@ -220,19 +244,25 @@ if [ "${1:-}" = restore ]; then
 fi
 [ "$#" -eq 0 ] || die "usage: $0 [restore]"
 
-cat <<'TEXT'
+if [ "$device" = cosmo ]; then
+	tested='Its installer has not been
+tried on a Cosmo yet.' where='the boot partition MAINLINE'
+else
+	tested='It has been tested
+on one Gemini, a Wi-Fi model.' where="one of the Gemini's boot partitions, boot2 or boot3 as you choose"
+fi
+cat <<TEXT
 
-                     Arch Linux on the Gemini PDA
+                     Arch Linux on the $long
 
-This is unfinished software. You use it at your own risk. It has been tested
-on one Gemini, a Wi-Fi model. It can lose your data, stop working or damage
+This is unfinished software. You use it at your own risk. $tested It can lose your data, stop working or damage
 your device, and it comes with no warranty and no promise of support. Back up
-your Gemini first. Don't rely on it for calls, alarms or anything important.
+your $short first. Don't rely on it for calls, alarms or anything important.
 
 It will:
   - ERASE the microSD card and put the new system on it;
-  - write one of the Gemini's boot partitions, boot2 or boot3 as you choose, after
-    saving what it holds now.
+  - write $where,
+    after saving what it holds now.
 Your Gemian itself stays as it is.
 
 You need about 1.5 GB of download, the charger connected, and half an hour.
@@ -259,10 +289,15 @@ esac
 capacity=$(cat /sys/class/power_supply/battery/capacity 2>/dev/null || echo 100)
 [ "$capacity" -ge 30 ] || die "the battery is at $capacity %. Charge it to 30 % first"
 
-# Which boot partition. The keys held while the Gemini starts choose one of the three.
-printf '\nThe Gemini has three boot partitions. The keys you hold when you switch it on\nchoose one. They hold now:\n\n'
+# Which boot partition. The Gemini chooses one of three by the keys held while it starts, the Cosmo
+# in its start menu.
+if [ "$device" = cosmo ]; then
+	printf '\nThe menu at the Cosmo'"'"'s start offers these systems. They hold now:\n\n'
+else
+	printf '\nThe Gemini has three boot partitions. The keys you hold when you switch it on\nchoose one. They hold now:\n\n'
+fi
 copies=
-for name in boot boot2 boot3; do
+for name in $boots; do
 	what=$(holds "$(partition mmcblk0 "$name")")
 	case $what in
 	running) copies="$copies $name"; text='the Gemian that runs now' ;;
@@ -274,9 +309,14 @@ for name in boot boot2 boot3; do
 	eval "$name=\${what%% *}"
 	printf '  %-6s %s\n         %s\n' "$name" "$(keys "$name")" "$text"
 done
-printf '\nWhere should the new system start from? It replaces what that partition holds.\nType boot2 or boot3: '
-read -r target
-case $target in boot2 | boot3) ;; *) die 'stopped; nothing was changed' ;; esac
+if [ "$device" = cosmo ]; then
+	target=MAINLINE
+	printf '\nThe new system starts from MAINLINE and replaces what that partition holds.\n'
+else
+	printf '\nWhere should the new system start from? It replaces what that partition holds.\nType boot2 or boot3: '
+	read -r target
+	case $target in boot2 | boot3) ;; *) die 'stopped; nothing was changed' ;; esac
+fi
 # Never the only copy of the Gemian that runs, also if that could not be found.
 gemian=
 for name in $copies; do
@@ -297,7 +337,7 @@ for disk in /sys/block/mmcblk[1-9]; do
 	[ -z "$card" ] || die 'there is more than one card'
 	card=${disk##*/}
 done
-[ -n "$card" ] || die 'there is no microSD card in the Gemini'
+[ -n "$card" ] || die "there is no microSD card in the $short"
 size=$(($(cat "/sys/block/$card/size") * 512 / 1000000000))
 [ "$size" -ge 7 ] || die "the card has $size GB; it needs 8 or more"
 if awk -v d="/dev/$card" 'index($1, d) == 1 && ($2 == "/" || $2 == "/home" || $2 == "/usr" || $2 == "/var") {f = 1} END {exit !f}' /proc/mounts ||
@@ -328,11 +368,13 @@ fi
 [ "$(sum "$work/$ALPINE")" = "$ALPINE_SHA256" ] || die 'the Alpine archive is not the expected one'
 mkdir "$work/root"
 tar -xzpf "$work/$ALPINE" -C "$work/root"
-mkdir "$work/root/installer" "$work/root/gemian" "$work/root/nvdata"
+mkdir -p "$work/root/installer" "$work/root/gemian" "$work/root/nvdata" "$work/root/android/vendor"
 cp "$here/gemini-install" "$here/finish-root" "$here/gemian-firmware" "$here/archlinuxarm.asc" \
 	"$here/gemini.gpg" "$here/gemini-trusted" "$here/gemini-mldsa.pub" "$here/verify-list" "$work/root/installer/"
 cp -L /etc/resolv.conf "$work/root/etc/resolv.conf"
 nvdata=$(partition mmcblk0 nvdata)
+vendor=
+[ "$device" != cosmo ] || vendor=$(partition mmcblk0 vendor) || die 'this Cosmo has no single partition named vendor'
 export GEMINI_REPO="$REPO" ARCH_MIRROR
 # shellcheck disable=SC2016 # expanded by the inner shell
 unshare --mount --propagation private sh -euc '
@@ -343,17 +385,43 @@ unshare --mount --propagation private sh -euc '
 	mount -t tmpfs tmpfs "$root/run"
 	mount --bind / "$root/gemian"
 	# Gemian has nvdata mounted; if not, it is read without changing it.
-	if grep -q " /nvdata " /proc/mounts; then
-		mount --bind /nvdata "$root/nvdata"
+	if grep -q " $6 " /proc/mounts; then
+		mount --bind "$6" "$root/nvdata"
 		mount -o remount,bind,ro "$root/nvdata"
 	else
 		mount -t ext4 -o ro,noload "$2" "$root/nvdata" || true
 	fi
+	# The Cosmo keeps its firmware in a partition of its own, which Gemian mounts read-only.
+	if [ -z "$7" ]; then
+		:
+	elif grep -q " /vendor " /proc/mounts; then
+		mount --bind /vendor "$root/android/vendor"
+		mount -o remount,bind,ro "$root/android/vendor"
+	else
+		mount -t ext4 -o ro,noload "$7" "$root/android/vendor" || true
+	fi
 	exec chroot "$root" /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/root TERM="$TERM" \
 		GEMINI_REPO="$GEMINI_REPO" ARCH_MIRROR="$ARCH_MIRROR" \
 		/bin/sh /installer/gemini-install --inside "/dev/$3" "$4" "$5"
-' sh "$work/root" "$nvdata" "$card" "$target" "$gemian"
+' sh "$work/root" "$nvdata" "$card" "$target" "$gemian" "$nvdata_at" "$vendor"
 
+if [ "$device" = cosmo ]; then
+	case $gemian in unknown) gemian=DEBIAN_KDE ;; esac
+	cat <<TEXT
+
+Done. To start the new system:
+  1. power the Cosmo off, and keep the charger at hand;
+  2. switch it on, and choose MAINLINE in the menu that it shows for a few seconds.
+     The first start installs the packages, which takes a few minutes, and then
+     asks a few questions.
+
+The menu starts the last choice again by itself, so later starts need no choice.
+To start Gemian: choose $gemian in the menu.
+To undo: start Gemian and run: sudo ./gemini-install restore
+Keep this folder for that.
+TEXT
+	exit 0
+fi
 case $target in
 boot2) hold='hold the silver side key, then press Esc as well until the Gemini vibrates.
      Let go of Esc, and keep the side key held until the screen shows something;' ;;

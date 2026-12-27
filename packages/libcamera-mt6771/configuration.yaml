@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: CC0-1.0
+# libcamera settings for the Cosmo Communicator, for /etc/libcamera or /usr/share/libcamera.
+# gpu: small pictures show the whole view and take little processor time. cpu would show only the middle (docs/CAMERA.md).
+# threads: used when the graphics chip isn't available; 6 were slower than 4.
+%YAML 1.1
+---
+version: 1
+configuration:
+  software_isp:
+    mode: gpu
+    threads: 4
+...
