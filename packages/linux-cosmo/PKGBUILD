@@ -17,7 +17,7 @@ license=('GPL-2.0-only')
 # The configuration in the kernel names pahole's version, so it is always there.
 makedepends=('bc' 'cpio' 'dtc' 'gettext' 'git' 'libelf' 'openssl' 'pahole' 'perl' 'python' 'tar' 'xz')
 options=('!debug' '!strip')
-_commit=d31b34030004a3fb7f9346eaff55aeb756883bb7
+_commit=af83c950b28e4078cd13d96eadc5b265a7d46726
 source=("git+https://github.com/ixoo/cosmo-communicator-mainline.git#commit=$_commit")
 sha256sums=(SKIP)
 
