@@ -125,6 +125,19 @@ follows updates; to add your own instructions, replace the link with your own fi
 The card has no known password and no SSH server running. To start one, now and at every start, run
 `sudo systemctl enable --now sshd`.
 
+### On a Cosmo Communicator
+
+The same installer makes the card for a Cosmo Communicator, the Gemini's successor with a MediaTek MT6771: run it
+in the Cosmo's own Gemian, and it sees which device it is on. What differs:
+
+- The new system goes to the boot partition `MAINLINE`, the free one, and starts from the menu that the Cosmo
+  shows when it is switched on. A new Cosmo calls that partition `EMPTY_NORMAL_BOOT_4`, which its menu cannot start,
+  because the start program reads 15 characters of the name. Rename it first; the installer stops if you haven't.
+- The kernel (`linux-cosmo`, `cosmo-boot`), the hardware's setup (`cosmo-base`) and the cameras
+  (`libcamera-mt6771`) are the Cosmo's own. The desktop, its settings and the `gemini` commands are the same.
+- There is no FM radio, charge limit or battery calibration. The built-in modem's service (`cosmo-modem`) is a
+  package of its own that nothing installs or starts: there are no calls, texts or mobile data.
+
 ### Signatures
 
 The installer and this project's package list, which holds the SHA-256 of every package, are signed twice,
@@ -165,7 +178,7 @@ openssl pkeyutl -verify -pubin -inkey gemini-mldsa.pub -rawin \
 | Path | What it does |
 | --- | --- |
 | [install/](install) | What runs on the Gemini: the installer, the first start's package step, and the copy of the firmware from Gemian |
-| [packages/](packages) | Arch recipes: `gemini-base` (setup, power, desktop defaults), `linux-gemini` (the kernel, and its headers), `gemini-boot` (the boot image, which holds that kernel, and its writer), the GNSS daemon, the VA-API video driver, and patched Umbriel, Noctalia, libcamera, libplacebo and mpv |
+| [packages/](packages) | Arch recipes: `gemini-base` (setup, power, desktop defaults), `linux-gemini` (the kernel, and its headers), `gemini-boot` (the boot image, which holds that kernel, and its writer), the GNSS daemon, the VA-API video driver, and patched Umbriel, Noctalia, libcamera, libplacebo and mpv. For the Cosmo: `cosmo-base`, `linux-cosmo`, `cosmo-boot`, `libcamera-mt6771` and `cosmo-modem` |
 | [card/](card) | Builds, signs and publishes the packages and the pacman repository; also a script that takes the firmware from Planet Computers' own download |
 | [image/](image) | Builds the boot image: a kernel, a device tree and a small system in memory that starts the card |
 | [image/release/](image/release) | The public version of that small system, from Alpine Linux packages |
@@ -215,13 +228,14 @@ Linux ARM's, and opens an issue when one is behind or needs a library that Arch 
 All of it needs an arm64 Linux host.
 
 1. `sudo card/build-packages.sh CACHE OUTPUT` builds every package, in an Arch Linux ARM root of its own.
-   `gemini-boot` gets its boot image from `linux-gemini`, through `image/release/build-image.sh`.
+   `gemini-boot` gets its boot image from `linux-gemini`, and `cosmo-boot` from `linux-cosmo`, through
+   `image/release/build-image.sh`.
    `OUTPUT/repo` is the pacman repository and `OUTPUT/sources` holds the sources of what is in it.
 2. `cat KEY.asc KEY.pem | card/sign-release.sh OUTPUT` packs the installer and signs it, the packages and
    their list, with your own Ed25519 and ML-DSA keys. First replace `gemini.gpg`, `gemini-trusted` and
    `gemini-mldsa.pub` in `packages/gemini-base`, before step 1.
 
-Each package also builds by itself with `makepkg` in its directory, except `gemini-boot` and `gemini-base`, for
+Each package also builds by itself with `makepkg` in its directory, except the `-boot` and `-base` ones, for
 which `build-packages.sh` adds files.
 
 To try a build before it is published, serve `OUTPUT/repo` over HTTP and give its address to the
