@@ -1,24 +1,12 @@
 Arch Linux ARM on a microSD card for the Gemini PDA, with a mainline Linux 7.3.8 kernel and a Wayland desktop. Your Gemian stays as it is.
 
-**Already installed?** Run `sudo pacman -Syu`. It writes the new kernel too. When it says so, switch off and start again with the keys it shows.
+**Already installed?** Run `sudo pacman -Syu`. The kernel is the same as in v2.4.0.
 
 ## New
 
-- **Each Gemini has its own Bluetooth address.** The Bluetooth chip answers with an address that every Gemini shares, so two in range got in each other's way. The kernel now reads the Gemini's own address from its factory record, which the installer copies from Gemian next to the Wi-Fi one. The installer of earlier releases did not copy it: see below.
-- **Faster GPS fixes.** When the GPS starts and the Gemini is online, it downloads the satellites' orbits, so it needs only four satellites in view and not their orbits too. Under open sky the first fix came after about 20 s instead of about 50 s. The orbits it hears are also kept for two hours. The orbits come from [BKG](https://igs.bkg.bund.de/), Germany's federal geodesy agency, which then sees your Gemini's internet address and when its GPS starts, never a position. To turn it off, set `GNSS_ASSIST=off` in `/etc/conf.d/gnss-mt6797`.
+- **Apps start faster after a restart.** The first launch after a start read its files from the card in small pieces, which is slow: qutebrowser took 12 to 13 s. Now, at shutdown, the Gemini notes which parts of the system's files are in memory, the ones of the apps you used, and after the next login it reads them back in the background, in big pieces, in about 10 s. qutebrowser opened 20 s after login then started in 5.6 s. What it reads is ordinary file cache, which the kernel gives back as soon as apps need the memory; it is at most 700 MB. It learns from your use: nothing to set up, and a new card starts it on its third start, once the first start has installed the packages. After an update with `pacman`, that start's shutdown notes nothing, since the update filled the cache with files nobody used.
 
-**Installed before this release?** Your Gemini keeps the shared Bluetooth address until its record is copied. These commands read Gemian's `nvdata` partition without changing it and copy the record to the card:
-
-```
-sudo mkdir -p /mnt/nvdata
-sudo mount -o ro,noload /dev/disk/by-partlabel/nvdata /mnt/nvdata
-sudo install -m 600 /mnt/nvdata/APCFG/APRDEB/BT_Addr /usr/lib/firmware/mediatek/mt6797/BT_Addr.storage
-sudo umount /mnt/nvdata
-```
-
-After the next start, headphones and other devices paired before see a new address: remove them and pair them again.
-
-Everything else is as in [v2.3.2](https://github.com/ixoo/gemini-pda-arch/releases/tag/v2.3.2), [v2.3.1](https://github.com/ixoo/gemini-pda-arch/releases/tag/v2.3.1), with faster Wi-Fi and the settings that follow the charger, and [v2.3.0](https://github.com/ixoo/gemini-pda-arch/releases/tag/v2.3.0), with the new `gemini` command.
+Everything else is as in [v2.4.0](https://github.com/ixoo/gemini-pda-arch/releases/tag/v2.4.0), with each Gemini's own Bluetooth address and faster GPS fixes, [v2.3.2](https://github.com/ixoo/gemini-pda-arch/releases/tag/v2.3.2), [v2.3.1](https://github.com/ixoo/gemini-pda-arch/releases/tag/v2.3.1), with faster Wi-Fi and the settings that follow the charger, and [v2.3.0](https://github.com/ixoo/gemini-pda-arch/releases/tag/v2.3.0), with the new `gemini` command.
 
 > **This is unfinished software. You use it at your own risk.** It can lose your data, stop working or damage your device, and it comes with no warranty and no promise of support. Back up your Gemini first. Don't rely on it for calls, alarms or anything important.
 
@@ -36,12 +24,12 @@ The installer and the package list, which holds the checksum of every package, h
 
 ## What was tested
 
-New in this release, on the author's Gemini, with trial builds of it:
+New in this release, on the author's Gemini, with a trial build of it:
 
-- **Bluetooth:** with the record copied by hand, the new kernel gave the Bluetooth chip the Gemini's own address, the one in its record; a headset paired again and played audio. The installer's new copy of the record ran on stand-in files, not on a Gemini.
-- **GPS:** outdoors, three rounds of three starts: a median first fix of 49 s with no orbits, 24 s with orbits kept from the start before, and 20 s with downloaded ones. Every start got a fix. The downloaded orbits were also checked against those the Gemini heard itself, and are the same.
+- **Faster starts:** with the trial build, after the file cache was emptied, qutebrowser started in 13.2 s; after the cache was filled back, in 5.5 s, against 4.7 s with everything in memory. With a first version, which read the same kind of list made by opening qutebrowser, foot and mpv, a login with an empty cache, with qutebrowser opened 20 s later, took 12.3 s without it and 5.6 s with it; opened 10 s after login, while the files were still being read, 10.3 s. The notes at shutdown took 4 to 11 s. After `pacman -U`, the shutdown noted nothing, as it should. A real restart was not tried: the Gemini was restarted from its desktop session instead, with the cache emptied by hand.
+- **A new card, in the emulated Gemini:** it did not get through the first start's pages: the test's typed commands landed in the page that asks for the city. This release does not change those pages; the same test on v2.4.0's packages was still running when this was written.
 
-[Bluetooth record](https://github.com/ixoo/gemini-pda-experiments/tree/main/2026-12-26-gemini-nvdata-map), [GPS record](https://github.com/ixoo/gemini-pda-experiments/tree/main/2026-12-26-gemini-gnss-kept-orbits).
+[v2.4.0](https://github.com/ixoo/gemini-pda-arch/releases/tag/v2.4.0) says how its Bluetooth address and GPS changes were tested.
 
 Apart from copying the Bluetooth record, the installer has not changed since [v2.3.0](https://github.com/ixoo/gemini-pda-arch/releases/tag/v2.3.0), whose notes say how it was tested. It was not run again on a Gemini with these packages. [v2.3.1](https://github.com/ixoo/gemini-pda-arch/releases/tag/v2.3.1) says how its changes were tested.
 
