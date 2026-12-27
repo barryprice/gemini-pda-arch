@@ -41,7 +41,7 @@ for _i in "${!source[@]}"; do
         ;;
     esac
 done
-_added=(gemini-base.PKGBUILD bluetooth-address cosmo.conf cosmo-modprobe.conf cosmo-system.conf cosmo-session.conf cosmo-gnss.conf)
+_added=(gemini-base.PKGBUILD bluetooth-address module-aliases cosmo.conf cosmo-modprobe.conf cosmo-system.conf cosmo-session.conf cosmo-gnss.conf)
 source+=("${_added[@]}")
 sha256sums+=("${_added[@]/*/SKIP}")
 
@@ -54,6 +54,9 @@ prepare() {
     sed -i -e 's/Gemini PDA/Cosmo Communicator/g' -e 's/^Gemini\. It can/Cosmo. It can/' \
         -e 's/keeps gemini)/keeps cosmo)/' -e 's/host:-gemini}/host:-cosmo}/' firstboot
     sed -i 's/removeprefix("Gemini ")/removeprefix("Cosmo ")/' setup
+    # Before the aliases go, it keeps some of them.
+    sed -i 's|^ExecStart=/usr/bin/rm -f .*modules\.alias |ExecStart=/usr/lib/gemini/module-aliases\n&|' gemini-modules.service
+    grep -q module-aliases gemini-modules.service
     # render: the camera's pictures are made on the GPU, also in a remote session.
     sed -i -e 's/echo gemini >\/etc\/hostname/echo cosmo >\/etc\/hostname/' -e 's/-G wheel,video/-G wheel,video,render/' \
         -e 's/ gemini-hw@fm\.service//' -e 's/Bluetooth or FM did/Bluetooth did/' setup-apply
@@ -66,9 +69,9 @@ eval "_gemini_$(declare -f package)"
 package() {
     _gemini_package
     local units="$pkgdir/usr/lib/systemd/system" group
-    # The Gemini's own: its FM radio and video decoder, its deep idle state and big cores, the charge
+    # The Gemini's own: its FM radio, its deep idle state and big cores, the charge
     # limit and the learned full charge of its battery drivers, its USB controller and its serial port.
-    rm "$units"/multi-user.target.wants/gemini-{hw@fm,hw@video,sodi,battery-capacity,serial-console}.service \
+    rm "$units"/multi-user.target.wants/gemini-{hw@fm,sodi,battery-capacity,serial-console}.service \
         "$units"/gemini-{sodi,big-cores,battery-capacity,serial-console}.service \
         "$pkgdir"/usr/lib/udev/rules.d/{61-gemini-charge-limit,62-gemini-battery-capacity,60-gemini-usb-autosuspend}.rules \
         "$pkgdir"/usr/lib/gemini/{charge-limit,battery-capacity,cmd/battery-calibrate} \
@@ -80,7 +83,7 @@ package() {
     for group in lights cpubus; do
         ln -s ../gemini-hw@.service "$units/multi-user.target.wants/gemini-hw@$group.service"
     done
-    install -Dm755 -t "$pkgdir/usr/lib/gemini" bluetooth-address
+    install -Dm755 -t "$pkgdir/usr/lib/gemini" bluetooth-address module-aliases
     install -Dm644 cosmo.conf "$pkgdir/usr/share/alsa/ucm2/conf.d/cosmo/cosmo.conf"
     install -Dm644 HiFi.conf "$pkgdir/usr/share/alsa/ucm2/conf.d/cosmo/HiFi.conf"
     install -Dm644 cosmo-modprobe.conf "$pkgdir/usr/lib/modprobe.d/cosmo.conf"

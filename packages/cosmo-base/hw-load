@@ -3,13 +3,14 @@
 # Load one group of the Cosmo's drivers. The modules come from the boot image; gemini-modules
 # indexes them, so modprobe pulls in their dependencies. The orders are those tested on the Cosmo.
 # Prints one word: the group, or what stopped it.
-# usage: hw-load gpu|touch|sensors|lights|camera|cpubus|bluetooth
+# usage: hw-load gpu|touch|sensors|lights|camera|video|cpubus|bluetooth
 case "$1" in
 gpu) modules=panfrost ;;
 touch) modules=novatek-nvt-ts ;;
 sensors) modules='mt6577_auxadc bmi160_spi af6133e stk3310' ;;
 lights) modules='leds-aw9524 leds-mt6370-rgb leds-cosmo-kbd pwm-vibra regulator-haptic' ;;
 camera) modules='gc5035 dw9714 s5k2x7 mtk_seninf mtk-camsv leds-mt6370-flash' ;;
+video) modules=mt6797-vdec ;;
 cpubus) modules='governor_passive mtk-cci-devfreq' ;;
 bluetooth) modules='bluetooth rfcomm hci_stp' ;;
 *)
