@@ -159,6 +159,14 @@ C
 	pacman-key --gpgdir /tmp/keys --populate-from "$here" --populate gemini >/dev/null 2>&1 ||
 		die "this project's key could not be read"
 	mkdir -p /card/var/cache/pacman/pkg /card/var/lib/gemini
+	# The keyboard layout that Gemian uses, for the setup to suggest: its desktop's, or else the system's.
+	# The setup ignores a word that is none of its layouts. The same for the language.
+	layout=$(cat /gemian/home/*/.config/kxkbrc 2>/dev/null | sed -n 's/^VariantList=\([a-z][a-z-]*\).*/\1/p; s/^LayoutList=\([a-z][a-z-]*\).*/\1/p' | head -n 1)
+	[ -n "$layout" ] || layout=$(sed -n 's/^XKBLAYOUT="*\([a-z][a-z-]*\).*/\1/p' /gemian/etc/default/keyboard 2>/dev/null)
+	language=$(sed -n 's/^LANG="*\([a-z][a-z]\)_.*/\1/p' /gemian/etc/default/locale 2>/dev/null)
+	# Japanese needs a font and an input method, which come along now; the setup would have to wait
+	# for the network.
+	[ "$layout" != jp ] && [ "$language" != ja ] || PACKAGES="$PACKAGES gemini-japanese"
 	tries=0
 	# shellcheck disable=SC2086 # one word per package
 	until LD_PRELOAD=/usr/lib/access.so pacman --config /tmp/pacman.conf --root /card --dbpath /card/var/lib/pacman --gpgdir /tmp/keys \
@@ -173,11 +181,8 @@ C
 	[ -f "$list" ] && sh "$here/verify-list" "$list" "$here/gemini-mldsa.pub" ||
 		die "this project's package list is not signed as it should be"
 	echo "$PACKAGES" >/card/var/lib/gemini/finish-packages
+	echo "$language" >/card/var/lib/gemini/language
 	install -m 755 "$here/finish-root" /card/var/lib/gemini/finish-root
-	# The keyboard layout that Gemian uses, for the setup to suggest: its desktop's, or else the system's.
-	# The setup ignores a word that is none of its layouts.
-	layout=$(cat /gemian/home/*/.config/kxkbrc 2>/dev/null | sed -n 's/^VariantList=\([a-z][a-z-]*\).*/\1/p; s/^LayoutList=\([a-z][a-z-]*\).*/\1/p' | head -n 1)
-	[ -n "$layout" ] || layout=$(sed -n 's/^XKBLAYOUT="*\([a-z][a-z-]*\).*/\1/p' /gemian/etc/default/keyboard 2>/dev/null)
 	echo "$layout" >/card/var/lib/gemini/keyboard
 	# Which boot partition is this system's, and which is Gemian's: for gemini boot write and the setup.
 	mkdir -p /card/etc/gemini

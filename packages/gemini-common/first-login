@@ -67,6 +67,20 @@ if [ ! -e "$state/agents-linked" ]; then
     fi
 fi
 
+# The input method, if there is one: gemini-japanese brings fcitx5 with Mozc. The setup may have asked
+# for typing by the printed kana, which is Mozc's setting 40; Mozc's own window changes it later.
+mozc=${XDG_CONFIG_HOME:-$HOME/.config}/mozc
+if [ "$(cat /var/lib/gemini/japanese-keys 2>/dev/null)" = kana ] && [ ! -e "$state/japanese-keys" ]; then
+    mkdir -p "$mozc" && { [ -e "$mozc/config1.db" ] || printf '\300\002\001' >"$mozc/config1.db"; } &&
+        touch "$state/japanese-keys"
+fi
+input_method() { [ -x /usr/bin/fcitx5 ] && fcitx5 -d >/dev/null 2>&1; }
+# The clock's date in the order of the language.
+words=/usr/share/gemini/noctalia/20-gemini-${LANG%%_*}.toml
+if [ -e "$words" ] && [ ! -e "$state/noctalia-language-linked" ]; then
+    mkdir -p "$nc" && ln -sf "$words" "$nc/20-gemini-language.toml" && touch "$state/noctalia-language-linked"
+fi
+
 # What to know about updates, at every login (owner, 2026-12-18): a kernel that could not be
 # written, and once a week, that the last full update is more than a week old. No timer and no
 # network, so it never wakes the device.
@@ -78,6 +92,20 @@ tell() {
     done
     [ "$tries" -lt 20 ]
 }
+if ! input_method && [ -s /var/lib/gemini/language-packages ]; then
+    # gemini-language installs it as soon as there is a network.
+    (
+        while [ "$(cat /run/gemini-language 2>/dev/null)" = '' ]; do sleep 5; done
+        tell 'Installing your language' 'Its font and input method, about 60 MB.'
+        while [ "$(cat /run/gemini-language)" = installing ]; do sleep 5; done
+        if [ "$(cat /run/gemini-language)" = ready ]; then
+            input_method
+            tell 'Your language is ready' 'You can type in it now. To see all of the desktop in it, restart.'
+        else
+            tell 'Your language could not be installed' "Run: sudo pacman -Syu $(cat /var/lib/gemini/language-packages)"
+        fi
+    ) &
+fi
 [ ! -e /var/lib/gemini/boot-pending ] ||
     tell 'The new kernel is not in use yet' 'To write it, run: sudo gemini boot write'
 last=$(sed -n 's/^\[\([^]]*\)\] \[PACMAN\] starting full system upgrade$/\1/p' /var/log/pacman.log 2>/dev/null | tail -n 1)

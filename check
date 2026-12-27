@@ -25,5 +25,14 @@ for name in subprocess.run(["git", "ls-files"], capture_output=True, text=True, 
     if name.endswith(".py") or text.startswith((b"#!/usr/bin/env python3", b"#!/usr/bin/python3")):
         ast.parse(text, name)
 PY
+# The setup's pages in other languages: every word is there.
+python3 - <<'PY' || fail 'words of the setup pages are missing in a language'
+import json, pathlib, re, sys
+here = pathlib.Path("packages/gemini-common")
+used = {json.loads(f'"{word}"') for word in re.findall(r'\bt\("((?:[^"\\]|\\.)*)"', (here / "setup.qml").read_text())}
+missing = [f"{file.name}: {word}" for file in sorted(here.glob("setup-??.json")) for word in sorted(used - json.loads(file.read_text()).keys())]
+print("\n".join(missing), end="", file=sys.stderr)
+sys.exit(bool(missing))
+PY
 [ "$failed" = 0 ] && echo check=pass
 exit "$failed"

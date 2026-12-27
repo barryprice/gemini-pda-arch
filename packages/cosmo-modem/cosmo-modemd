@@ -59,6 +59,12 @@ def exactly(fd, size):
     return data
 
 
+def give(fd, data):
+    """All of it: the driver takes the length in one write and the message in the next."""
+    while data:
+        data = data[os.write(fd, data):]
+
+
 def serve(fd, files, totals):
     """Answer requests until the channel ends."""
     while True:
@@ -73,7 +79,7 @@ def serve(fd, files, totals):
             totals["refused"] += 1
             continue
         for reply in replies:
-            os.write(fd, len(reply).to_bytes(4, "little") + reply)
+            give(fd, len(reply).to_bytes(4, "little") + reply)
 
 
 def main():

@@ -48,6 +48,15 @@ export PATH="/usr/lib/gemini/bin:$PATH"
 layout=$(sed -n 's/^KEYMAP=gemini-\([a-z_-]*\)$/\1/p' /etc/vconsole.conf 2>/dev/null)
 [ -f "/usr/share/gemini/xkb/${layout:-us}.xkb" ] || layout=us
 export UMBRIEL_XKB_KEYMAP_FILE="/usr/share/gemini/xkb/${layout:-us}.xkb"
+# The language chosen at the first start, which this session may follow without a restart in between.
+# Until the package with its font is installed, English: the desktop would show only empty boxes.
+[ ! -r /etc/locale.conf ] || LANG=$(sed -n 's/^LANG=//p' /etc/locale.conf)
+[ ! -s /var/lib/gemini/language-packages ] || read -r needed </var/lib/gemini/language-packages
+# shellcheck disable=SC2086 # one or more packages
+[ -z "${needed:-}" ] || [ -z "$(pacman -T $needed)" ] || LANG=C.UTF-8
+export LANG="${LANG:-C.UTF-8}"
+# X11 programs reach the input method by this; Wayland's need nothing.
+[ ! -x /usr/bin/fcitx5 ] || export XMODIFIERS=@im=fcitx
 # The login's user bus, as niri --session used; a private one only if it is missing.
 if [ -S "${XDG_RUNTIME_DIR:-/nonexistent}/bus" ]; then
     export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"

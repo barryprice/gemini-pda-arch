@@ -56,13 +56,14 @@ source=(user-realtime.conf gemini-modules.service module-aliases gemini-audio.se
         charger-changed.rules power-profiles.c gemini-power-profiles.service power-profiles.dbus-service
         power-profiles.dbus-policy vconsole-setup.service upower-order.conf wifi-power-save
         wifi-power-save.rules qutebrowser qt-location.c gemini.gpg gemini-trusted gemini-mldsa.pub
-        verify-list gemini-verify-list.hook setup setup-apply setup.qml keys-kana.otf.base64 setup.toml setup-progress.c
+        verify-list gemini-verify-list.hook gemini-language gemini-language.service gemini-language.sh languages.tsv
+        noctalia-ja.toml setup-ja.json setup setup-apply setup.qml keys-kana.otf.base64 setup.toml setup-progress.c
         progress-page.c cache-warm gemini-cache-warm.service gemini-cache-record.service
         gemini-cache-warm.hook)
 sha256sums=(SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP
             SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP
             SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP
-            SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP)
+            SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP)
 
 build() {
     gcc $CPPFLAGS $CFLAGS -Wall $LDFLAGS -o power-profiles power-profiles.c -lsystemd
@@ -91,7 +92,14 @@ package() {
     install -Dm755 -t "$pkgdir/usr/lib/gemini" setup setup-apply setup-progress
     install -Dm644 -t "$pkgdir/usr/share/gemini/setup" progress-page.gz
     install -Dm644 setup.qml "$pkgdir/usr/share/gemini/setup/setup.qml"
-    # What is printed on the Japanese keys, which the desktop's fonts don't have: 97 characters
+    # The pages' words in other languages, and what a language needs besides.
+    install -Dm644 -t "$pkgdir/usr/share/gemini/setup" setup-ja.json
+    install -Dm644 -t "$pkgdir/usr/share/gemini" languages.tsv
+    install -Dm755 -t "$pkgdir/usr/lib/gemini" gemini-language
+    install -Dm644 -t "$pkgdir/usr/lib/systemd/system" gemini-language.service
+    install -Dm644 -t "$pkgdir/etc/profile.d" gemini-language.sh
+    install -Dm644 noctalia-ja.toml "$pkgdir/usr/share/gemini/noctalia/20-gemini-ja.toml"
+    # What the pages show in Japanese, which the desktop's fonts don't have: 253 characters
     # of M PLUS 1 (fonttools' pyftsubset, renamed as its licence asks when changed).
     install -Dm644 -t "$pkgdir/usr/share/gemini/setup" keys-kana.otf
     install -Dm644 setup.toml "$pkgdir/usr/share/gemini/setup/umbriel.toml"

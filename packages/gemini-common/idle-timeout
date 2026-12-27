@@ -38,7 +38,8 @@ else
     source=charger profile=performance
     # On a computer's port instead of a charger, for a device that asks for it (device.conf).
     [ -z "$COMPUTER_PROFILE" ] || case $(cat "$supply/usb_type" 2>/dev/null) in
-    *"[DCP]"* | *"[CDP]"*) ;;
+    # CDP is a computer's port as well, one that gives up to 1.5 A.
+    *"[DCP]"*) ;;
     *) source=computer profile=$COMPUTER_PROFILE ;;
     esac
     timeout=600

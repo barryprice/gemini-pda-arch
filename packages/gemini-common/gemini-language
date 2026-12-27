@@ -1,0 +1,24 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# Installs what the chosen language or keyboard needs, once there is a network: the setup has none.
+# setup-apply writes the list and enables the service; gemini-install does without it when it already
+# knows the language. The package lists stay as they are, so nothing else is updated.
+set -u
+list=/var/lib/gemini/language-packages
+state=/run/gemini-language
+[ -s "$list" ] || exit 0
+read -r packages <"$list"
+wait=5 tries=0
+# shellcheck disable=SC2086 # one or more packages
+while [ -n "$(pacman -T $packages)" ]; do
+    if [ -n "$(ip route show default 2>/dev/null)" ]; then
+        echo installing >"$state"
+        pacman -S --needed --noconfirm --noprogressbar $packages && continue
+        tries=$((tries + 1))
+        [ "$tries" -lt 5 ] || { echo failed >"$state"; exit 1; }
+    fi
+    sleep "$wait"
+    [ "$wait" -ge 120 ] || wait=$((wait * 2))
+done
+echo ready >"$state"
+systemctl disable -q gemini-language.service

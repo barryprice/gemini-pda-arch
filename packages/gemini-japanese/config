@@ -1,0 +1,15 @@
+[Hotkey]
+EnumerateWithTriggerKeys=True
+
+[Hotkey/TriggerKeys]
+0=Zenkaku_Hankaku
+
+[Hotkey/ActivateKeys]
+0=Hiragana_Katakana
+
+[Hotkey/DeactivateKeys]
+0=Eisu_toggle
+
+[Behavior]
+ActiveByDefault=False
+ShareInputState=All

@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: MIT
+# The setup enables it if the chosen language or keyboard needs a package that isn't installed.
+[Unit]
+Description=Install what the chosen language needs, once there is a network
+ConditionPathExists=/var/lib/gemini/language-packages
+After=iwd.service
+
+[Service]
+ExecStart=/usr/lib/gemini/gemini-language
+Nice=10
+IOSchedulingClass=idle
+
+[Install]
+WantedBy=graphical.target

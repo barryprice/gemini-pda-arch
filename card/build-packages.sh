@@ -20,7 +20,7 @@ FINGERPRINT=68B3537F39A313B3E574D06777193F152BDBE6A6
 URL=http://os.archlinuxarm.org/os/ArchLinuxARM-aarch64-latest.tar.gz
 # In this order: mpv builds against libplacebo, gemini-boot holds linux-gemini, and the
 # -base packages depend on the rest. First what both devices take, then the Gemini's, then the Cosmo's.
-ALL=(umbriel noctalia libplacebo mpv gnss-mt6797d libva-v4l2-request libcamera gemini-common
+ALL=(umbriel noctalia libplacebo mpv gnss-mt6797d libva-v4l2-request libcamera gemini-common gemini-japanese
      linux-gemini gemini-boot gemini-base
      cosmo-modem linux-cosmo cosmo-boot cosmo-base)
 
@@ -107,7 +107,7 @@ for name in "${list[@]}"; do
 	# The recipes are this repository's own, which makepkg sources anyway. Ours need each other
 	# only to run, apart from libplacebo, installed below.
 	# shellcheck disable=SC1091,SC2154 # sourced at run time; arrays the PKGBUILD defines
-	deps=$(cd "$dir" && . ./PKGBUILD && echo "${makedepends[*]:-}" && [[ "$name" = *-base || "$name" = gemini-common ]] || echo "${depends[*]:-}")
+	deps=$(cd "$dir" && . ./PKGBUILD && echo "${makedepends[*]:-}" && [[ "$name" = *-base || "$name" = gemini-common || "$name" = gemini-japanese ]] || echo "${depends[*]:-}")
 	# shellcheck disable=SC2086 # the dependency list splits on purpose
 	[ -z "${deps//[[:space:]]/}" ] || pac -S --needed --asdeps $deps
 	if [ "$name" = mpv ]; then

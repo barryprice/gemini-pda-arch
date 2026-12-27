@@ -19,7 +19,14 @@ so update everything together.
   converted by the processor, as `/usr/share/libcamera/configuration.yaml` says.
 - **`layouts.tsv`** in `/usr/share/gemini/xkb` has two more columns for a layout with two alphabets, and names
   it after the language that is not English. The codes are the same.
-- Publish `gemini-common` and both `-base` packages in the same release.
+- **Japanese keyboard** (`jp`): the keys always type Latin letters now, and both Shift keys together no longer
+  change to plain kana, which could not become kanji. For Japanese, install `gemini-japanese`: `sudo pacman -Syu
+  gemini-japanese`, then leave the desktop and come back. Fn with かな starts Japanese, Fn with 英数 ends it, and
+  Fn with 半角/全角 switches. Letters are read as romaji; for the kana printed on the keys, choose kana input in
+  Mozc's settings (`/usr/lib/mozc/mozc_tool --mode=config_dialog`).
+- **Power profile**: a computer's port that calls itself CDP no longer counts as a wall charger, where the
+  device treats the two differently (the Cosmo).
+- Publish `gemini-common`, `gemini-japanese` and both `-base` packages in the same release.
 
 ## The `gemini` command: gemini-base 96 and gemini-boot 7.3.8-7
 

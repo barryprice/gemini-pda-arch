@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: MIT
+# The clock's date in Japanese order. first-login links it as ~/.config/noctalia/20-gemini-language.toml.
+[widget.clock]
+tooltip_format = "{:%Y年%-m月%-d日 %A}"

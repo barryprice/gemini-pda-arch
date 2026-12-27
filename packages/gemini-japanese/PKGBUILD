@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: MIT
+# Japanese on the Gemini PDA and the Cosmo Communicator: typing with conversion to kanji, by Latin
+# letters or by the kana printed on the keys, and a font with Japanese letter shapes. The first start
+# installs it when Japanese or the Japanese keys are chosen (gemini-common's gemini-language), so
+# nobody else downloads it. Everything but the kana part is Arch's.
+pkgname=gemini-japanese
+pkgver=1
+pkgrel=1
+pkgdesc='Japanese input and font for the Gemini PDA and the Cosmo Communicator'
+arch=('aarch64')
+url='https://github.com/ixoo/gemini-pda-arch'
+license=('MIT')
+# Qt, GTK and foot speak Wayland's text input themselves, so fcitx5-qt and fcitx5-gtk aren't needed.
+depends=('gemini-common' 'fcitx5' 'fcitx5-mozc' 'fontconfig' 'adobe-source-han-sans-jp-fonts')
+makedepends=('gcc' 'fcitx5' 'pkgconf')
+options=('!debug')
+source=(kana.cpp geminikana.conf profile config xcb.conf classicui.conf 69-gemini-japanese.conf)
+sha256sums=(SKIP SKIP SKIP SKIP SKIP SKIP SKIP)
+
+build() {
+    g++ -std=c++20 $CPPFLAGS $CXXFLAGS -Wall -Wextra -fPIC -shared $LDFLAGS -o libgeminikana.so kana.cpp \
+        $(pkgconf --cflags --libs Fcitx5Core)
+}
+
+package() {
+    install -Dm755 -t "$pkgdir/usr/lib/fcitx5" libgeminikana.so
+    install -Dm644 -t "$pkgdir/usr/share/fcitx5/addon" geminikana.conf
+    # What fcitx5 starts from; what a user changes goes to ~/.config/fcitx5.
+    install -Dm644 -t "$pkgdir/etc/xdg/fcitx5" profile config
+    install -Dm644 -t "$pkgdir/etc/xdg/fcitx5/conf" xcb.conf classicui.conf
+    install -Dm644 -t "$pkgdir/usr/share/fontconfig/conf.avail" 69-gemini-japanese.conf
+    install -dm755 "$pkgdir/etc/fonts/conf.d"
+    ln -s /usr/share/fontconfig/conf.avail/69-gemini-japanese.conf "$pkgdir/etc/fonts/conf.d/"
+}

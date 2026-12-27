@@ -19,6 +19,24 @@ Rectangle {
     property string error: ""
     property string busy: ""            // the step that is running, which Continue waits for
     property string layout: "us"
+    readonly property var languages: JSON.parse(setup.languages)
+    property string language: setup.languageBefore
+    readonly property var words: JSON.parse(setup.words(language))
+    // A language may name the city that most of its speakers are in or near.
+    readonly property var homeFirst: [...cities.filter(c => c.zone === words.zone), ...cities.filter(c => c.zone !== words.zone)]
+    readonly property var ownFirst: {
+        const own = languages.find(l => l.code === language).layout
+        return language === "en" ? layouts : [...layouts.filter(l => l.code === own), ...layouts.filter(l => l.code !== own)]
+    }
+    property bool layoutChosen: false
+    property bool kana: false           // how the Japanese keys are used
+    // The words for what a page says; %1 and %2 are filled in.
+    function t(english, one, two) { return (words[english] ?? english).replace("%1", one ?? "").replace("%2", two ?? "") }
+    function speak(code) {
+        language = code; setup.apply("language", code)
+        const keys = languages.find(l => l.code === code).layout
+        if (!layoutChosen && !layouts[0].before && layouts.some(l => l.code === keys)) { layout = keys; setup.apply("keyboard", keys) }
+    }
     readonly property var layoutRow: layouts.find(l => l.code === layout) ?? layouts[0]
     readonly property bool twoAlphabets: layoutRow.groups.length === 2
     readonly property var keys: JSON.parse(setup.signs(layout))
@@ -63,11 +81,11 @@ Rectangle {
     property bool finishing: false
 
     readonly property var pages: [
-        { icon: "", title: "Welcome", text: "Arch Linux on your " + setup.device + "." },
-        { icon: "", title: "Keyboard", text: "Choose the one whose picture looks like your keys." },
-        { icon: "", title: "Where you are", text: "This sets the clock, and the Wi-Fi rules of your country. If your city isn't listed, take the nearest one in your country." },
-        { icon: "", title: "About you", text: "The password protects changes to your system. The desktop starts without asking for it." },
-        { icon: "", title: "All set", text: "Join your Wi-Fi from the bar once the desktop is up. Ctrl+Alt+I shows every shortcut." }
+        { icon: "", title: t("Welcome"), text: t("Arch Linux on your %1.", setup.device) },
+        { icon: "", title: t("Keyboard"), text: t("Choose the one whose picture looks like your keys.") },
+        { icon: "", title: t("Where you are"), text: t("This sets the clock, and the Wi-Fi rules of your country. If your city isn't listed, take the nearest one in your country.") },
+        { icon: "", title: t("About you"), text: t("The password protects changes to your system. The desktop starts without asking for it.") },
+        { icon: "", title: t("All set"), text: t("Join your Wi-Fi from the bar once the desktop is up. Ctrl+Alt+I shows every shortcut.") }
     ]
 
     function go(to) { error = ""; busy = ""; page = to }
@@ -77,11 +95,11 @@ Rectangle {
         case 0: setup.apply("keys"); go(1); break
         case 1: go(2); break
         case 2:
-            if (!place) { error = "Choose a city."; return }
+            if (!place) { error = t("Choose a city."); return }
             busy = "zone"; setup.apply("zone", place.zone); break
         case 3:
-            if (!/^[a-z_][a-z0-9_-]{0,31}$/.test(name.text)) { error = "Use lower case letters, digits, _ or - for the name."; name.forceActiveFocus(); return }
-            if (secret.text === "") { error = "Enter a password."; secret.forceActiveFocus(); return }
+            if (!/^[a-z_][a-z0-9_-]{0,31}$/.test(name.text)) { error = t("Use lower case letters, digits, _ or - for the name."); name.forceActiveFocus(); return }
+            if (secret.text === "") { error = t("Enter a password."); secret.forceActiveFocus(); return }
             user = name.text; busy = "user"; setup.apply("user", user, secret.text); break
         case 4: finishing = true; finish(); break
         }
@@ -89,7 +107,7 @@ Rectangle {
     // The package keys are made while the pages are read; the desktop waits for them.
     function finish() { if (finishing && keysDone && busy === "") { busy = "finish"; setup.apply("finish", user) } }
 
-    function choose(code) { layout = code; setup.apply("keyboard", code); tryKeys.clear() }
+    function choose(code) { layout = code; layoutChosen = true; setup.apply("keyboard", code); tryKeys.clear() }
 
     function settle() {
         if (page === 0 || page === 4) onward.forceActiveFocus()
@@ -114,7 +132,7 @@ Rectangle {
             root.busy = ""
             if (step === "finish" && worked) { setup.leave(); return }
             if (step === "finish") root.finishing = false
-            if (!worked) { root.error = text || "That didn't work. Try again."; return }
+            if (!worked) { root.error = t(text) || t("That didn't work. Try again."); return }
             if (step === "zone") { setup.apply("country", root.place.code); root.go(3) }
             if (step === "user") root.go(4)
         }
@@ -123,13 +141,14 @@ Rectangle {
     component Push: AbstractButton {
         id: push
         property bool primary: false
+        property bool chosen: false
         implicitHeight: 44
         implicitWidth: Math.max(96, label.implicitWidth + 36)
         opacity: enabled ? 1 : 0.5
         background: Rectangle {
             radius: 8
-            color: push.primary ? root.accent : push.pressed ? "#2b2e35" : "transparent"
-            border.color: push.activeFocus ? "#ffffff" : push.primary ? root.accent : root.line
+            color: push.primary ? root.accent : push.chosen ? "#24344a" : push.pressed ? "#2b2e35" : "transparent"
+            border.color: push.activeFocus ? "#ffffff" : push.primary || push.chosen ? root.accent : root.line
             border.width: push.activeFocus ? 2 : 1
         }
         contentItem: Text {
@@ -250,10 +269,10 @@ Rectangle {
                 id: layoutList
                 visible: root.page === 1
                 Layout.topMargin: 4; Layout.bottomMargin: 6
-                model: root.layouts
+                model: root.ownFirst
                 delegate: Choice {
                     required property var modelData
-                    text: modelData.name; chosen: root.layout === modelData.code
+                    text: root.t(modelData.name); chosen: root.layout === modelData.code
                     onClicked: { root.choose(modelData.code); tryKeys.forceActiveFocus() }
                 }
             }
@@ -278,14 +297,26 @@ Rectangle {
 
             ColumnLayout {
                 spacing: 18
+                RowLayout {
+                    spacing: 8
+                    Item { Layout.fillWidth: true }
+                    Repeater {
+                        model: root.languages
+                        Push {
+                            required property var modelData
+                            text: modelData.name; chosen: root.language === modelData.code
+                            onClicked: root.speak(modelData.code)
+                        }
+                    }
+                }
                 Item { Layout.fillHeight: true }
                 Text {
                     Layout.fillWidth: true; wrapMode: Text.WordWrap; color: root.ink; font.pixelSize: 18; lineHeight: 1.45
-                    text: "This is unfinished software, and you use it at your own risk. It has been tested on one " + setup.deviceShort + ". It can lose your data, stop working or damage your device. It comes with no warranty and no promise of support."
+                    text: root.t("This is unfinished software, and you use it at your own risk. It has been tested on one %1. It can lose your data, stop working or damage your device. It comes with no warranty and no promise of support.", setup.deviceShort)
                 }
                 Text {
                     Layout.fillWidth: true; wrapMode: Text.WordWrap; color: root.dim; font.pixelSize: 18; lineHeight: 1.45
-                    text: "Don't rely on it for calls, alarms or anything important."
+                    text: root.t("Don't rely on it for calls, alarms or anything important.")
                 }
                 Item { Layout.fillHeight: true }
             }
@@ -324,13 +355,31 @@ Rectangle {
                 }
                 Text {
                     Layout.fillWidth: true; Layout.fillHeight: true; wrapMode: Text.WordWrap; color: root.dim; font.pixelSize: 15; lineHeight: 1.2
-                    verticalAlignment: Text.AlignVCenter
-                    text: (root.twoAlphabets ? "It starts with " + root.layoutRow.groups[0] + ". Both Shift keys together change to " + root.layoutRow.groups[1] + " and back. " : "")
-                        + "On each key, Shift types the sign at the top and Fn the blue one."
+                    verticalAlignment: Text.AlignVCenter; visible: root.layout !== "jp"
+                    text: (root.twoAlphabets ? root.t("It starts with %1. Both Shift keys together change to %2 and back.", ...root.layoutRow.groups) + " " : "")
+                        + root.t("On each key, Shift types the sign at the top and Fn the blue one.")
+                }
+                // The Japanese keys: how kana are typed, which the input method turns into kanji.
+                RowLayout {
+                    Layout.fillWidth: true; Layout.fillHeight: true; spacing: 8; visible: root.layout === "jp"
+                    Text {
+                        Layout.fillWidth: true; wrapMode: Text.WordWrap; color: root.dim; font.pixelSize: 15; lineHeight: 1.15
+                        text: root.t("Fn with \u304b\u306a starts Japanese, Fn with \u82f1\u6570 ends it. Type it by:")
+                    }
+                    Repeater {
+                        model: [["latin", root.t("Latin letters")], ["kana", root.t("The kana keys")]]
+                        Push {
+                            required property var modelData
+                            implicitHeight: 40; font.pixelSize: 15
+                            text: modelData[1]
+                            chosen: root.kana === (modelData[0] === "kana")
+                            onClicked: { root.kana = modelData[0] === "kana"; setup.apply("japanese", modelData[0]); tryKeys.forceActiveFocus() }
+                        }
+                    }
                 }
                 Field {
                     id: tryKeys
-                    placeholderText: "Try your keys here"
+                    placeholderText: root.t("Try your keys here")
                     // Wayland's numbers are the kernel's plus 8.
                     Keys.onPressed: event => { root.pressed = event.nativeScanCode - 8; event.accepted = false }
                     Keys.onReleased: event => { root.pressed = 0; event.accepted = false }
@@ -341,7 +390,7 @@ Rectangle {
                 spacing: 12
                 Field {
                     id: search
-                    placeholderText: "Search for a city or a country"
+                    placeholderText: root.t("Search for a city or a country")
                     Keys.onDownPressed: { cityList.currentIndex = 0; cityList.forceActiveFocus() }
                     // Enter takes the first match, and once more goes on.
                     goesOn: false
@@ -351,20 +400,20 @@ Rectangle {
                     }
                     onTextChanged: {
                         const wanted = text.trim().toLowerCase()
-                        cityList.model = root.cities.filter(c => c.city.toLowerCase().startsWith(wanted) || c.country.toLowerCase().startsWith(wanted))
+                        cityList.model = root.homeFirst.filter(c => [c.city, c.country, root.t(c.city), root.t(c.country)].some(n => n.toLowerCase().startsWith(wanted)))
                         if (root.place && !cityList.model.some(c => c.zone === root.place.zone)) root.place = null
                     }
                 }
                 Choices {
                     id: cityList
-                    model: root.cities
+                    model: root.homeFirst
                     delegate: Choice {
                         required property var modelData
-                        icon_: ""; text: modelData.city; note: modelData.country
+                        icon_: ""; text: root.t(modelData.city); note: root.t(modelData.country)
                         chosen: root.place !== null && root.place.zone === modelData.zone
                         onClicked: root.place = modelData
                     }
-                    Text { visible: cityList.count === 0; anchors.centerIn: parent; color: root.dim; font.pixelSize: 16; text: "No match. Try your country's name." }
+                    Text { visible: cityList.count === 0; anchors.centerIn: parent; color: root.dim; font.pixelSize: 16; text: root.t("No match. Try your country's name.") }
                 }
             }
 
@@ -374,15 +423,15 @@ Rectangle {
                 Text {
                     // Such keys start with letters that a user name can't have.
                     visible: root.twoAlphabets && root.layoutRow.groups[1] === "English"
-                    text: "Both Shift keys together change to English letters."; color: root.ink; font.pixelSize: 15; Layout.bottomMargin: 10
+                    text: root.t("Both Shift keys together change to English letters."); color: root.ink; font.pixelSize: 15; Layout.bottomMargin: 10
                 }
-                Text { text: "User name"; color: root.dim; font.pixelSize: 15 }
+                Text { text: root.t("User name"); color: root.dim; font.pixelSize: 15 }
                 Field { id: name; goesOn: false; maximumLength: 32; onAccepted: secret.forceActiveFocus() }
-                Text { text: "Password"; color: root.dim; font.pixelSize: 15; Layout.topMargin: 10 }
+                Text { text: root.t("Password"); color: root.dim; font.pixelSize: 15; Layout.topMargin: 10 }
                 RowLayout {
                     spacing: 8
                     Field { id: secret; echoMode: showSecret.checked ? TextInput.Normal : TextInput.Password }
-                    Push { id: showSecret; checkable: true; text: checked ? "Hide" : "Show" }
+                    Push { id: showSecret; checkable: true; text: root.t(checked ? "Hide" : "Show") }
                 }
                 Item { Layout.fillHeight: true }
             }
@@ -396,8 +445,8 @@ Rectangle {
                     Item {
                         required property var modelData
                         Layout.fillWidth: true; implicitHeight: 46
-                        Text { anchors.verticalCenter: parent.verticalCenter; text: modelData[0]; color: root.ink; font.pixelSize: 16 }
-                        Text { anchors { right: parent.right; verticalCenter: parent.verticalCenter } text: modelData[1]; color: root.accent; font.pixelSize: 16 }
+                        Text { anchors.verticalCenter: parent.verticalCenter; text: root.t(modelData[0]); color: root.ink; font.pixelSize: 16 }
+                        Text { anchors { right: parent.right; verticalCenter: parent.verticalCenter } text: root.t(modelData[1]); color: root.accent; font.pixelSize: 16 }
                         Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: "#2b2e35" }
                     }
                 }
@@ -410,7 +459,7 @@ Rectangle {
         RowLayout {
             spacing: 10
             Push {
-                text: root.page === 0 ? "Switch off" : "Back"
+                text: root.t(root.page === 0 ? "Switch off" : "Back")
                 visible: root.page < 4
                 enabled: root.busy === ""
                 onClicked: root.page === 0 ? setup.switch_off() : root.go(root.page - 1)
@@ -420,8 +469,8 @@ Rectangle {
                 id: onward
                 primary: true
                 enabled: root.busy === "" && !root.finishing
-                text: root.finishing ? "Starting" : root.busy !== "" ? "One moment"
-                    : ["Accept and continue", "Continue", "Continue", "Continue", "Start the desktop"][root.page]
+                text: root.t(root.finishing ? "Starting" : root.busy !== "" ? "One moment"
+                    : ["Accept and continue", "Continue", "Continue", "Continue", "Start the desktop"][root.page])
                 onClicked: root.next()
             }
         }
