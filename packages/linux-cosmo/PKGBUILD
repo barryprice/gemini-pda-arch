@@ -25,7 +25,7 @@ build() {
     cd cosmo-communicator-mainline
     # The same build gives the same kernel, whoever makes it. The date is Linux 7.4's.
     export KBUILD_BUILD_USER=gemini-pda KBUILD_BUILD_HOST=devvm KBUILD_BUILD_VERSION=1
-    export KBUILD_BUILD_TIMESTAMP='@KDATE@'
+    export KBUILD_BUILD_TIMESTAMP='2026-12-20 20:38:16 UTC'
     kernel/7.4/build full
 }
 
