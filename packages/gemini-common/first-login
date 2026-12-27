@@ -55,6 +55,17 @@ if [ ! -e "$state/noctalia-power-linked" ]; then
     fi
 fi
 
+# The mobile network icon in the bar, linked the same way, so that a card set up before it gets it too.
+if [ ! -e "$state/noctalia-mobile-linked" ]; then
+    if [ -e "$nc/20-gemini-mobile.toml" ] || [ -L "$nc/20-gemini-mobile.toml" ]; then
+        touch "$state/noctalia-mobile-linked"
+    else
+        mkdir -p "$nc" &&
+            ln -s /usr/share/gemini/noctalia/20-gemini-mobile.toml "$nc/20-gemini-mobile.toml" &&
+            touch "$state/noctalia-mobile-linked"
+    fi
+fi
+
 # The agents' instructions: ~/AGENTS.md, a link to the packaged file, which follows its updates. An
 # agent started in the home reads it; whether one started in a folder below looks up to it depends
 # on the agent. Linked once, like the files above: a file of that name the user already has stays,

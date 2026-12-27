@@ -5,19 +5,25 @@
 # (userspace/modem and tools).
 pkgname=cosmo-modem
 pkgver=1
-pkgrel=2
+pkgrel=3
 pkgdesc='Cosmo Communicator modem: runs the MT6771 modem from a copy of its settings'
 arch=('any')
 url='https://github.com/ixoo/gemini-pda-arch'
 license=('MIT')
-depends=('python' 'kmod')
-optdepends=('modemmanager: use the modem from NetworkManager and desktops')
-source=(cosmo-modemd cosmo-modem.service modem_files.py ext4_read.py)
-sha256sums=(SKIP SKIP SKIP SKIP)
+# ModemManager for the radio, the SIM and the signal: the icon in the bar talks to it.
+depends=('python' 'kmod' 'modemmanager' 'polkit')
+source=(cosmo-modemd cosmo-modem.service modem_files.py ext4_read.py
+        modem.conf modem.rules modemmanager.conf)
+sha256sums=(SKIP SKIP SKIP SKIP SKIP SKIP SKIP)
 
 package() {
     install -Dm755 cosmo-modemd "$pkgdir/usr/lib/cosmo-modem/cosmo-modemd"
     install -Dm644 modem_files.py "$pkgdir/usr/lib/cosmo-modem/modem_files.py"
     install -Dm644 ext4_read.py "$pkgdir/usr/lib/cosmo-modem/ext4_read.py"
     install -Dm644 cosmo-modem.service "$pkgdir/usr/lib/systemd/system/cosmo-modem.service"
+    # The icon in the bar (gemini-common's plugin gemini/mobile) shows where this file is, and may
+    # switch the service and the modem without a password.
+    install -Dm644 modem.conf "$pkgdir/usr/share/gemini/modem.conf"
+    install -Dm644 modem.rules "$pkgdir/usr/share/polkit-1/rules.d/50-cosmo-modem.rules"
+    install -Dm644 modemmanager.conf "$pkgdir/usr/lib/systemd/system/ModemManager.service.d/50-cosmo.conf"
 }

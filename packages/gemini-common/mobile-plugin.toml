@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: MIT
+# The mobile network in the bar: signal strength, and a panel to switch it on and off and to enter
+# the SIM's PIN. It shows only where /usr/share/gemini/modem.conf names the service that powers a
+# built-in modem (the modem's package has that file); elsewhere it hides and runs nothing.
+id = "gemini/mobile"
+name = "Mobile network"
+version = "1.0.0"
+# A panel as tall as its content needs level 42.
+plugin_api = 42
+author = "gemini"
+license = "MIT"
+dependencies = ["modemmanager", "dbus"]
+tags = ["modem", "network"]
+icon = "cell-signal-5"
+description = "Mobile network signal, switch and SIM PIN, through ModemManager."
+
+[[service]]
+id = "modem"
+entry = "service.luau"
+
+[[widget]]
+id = "indicator"
+entry = "indicator.luau"
+
+[[panel]]
+id = "panel"
+entry = "panel.luau"
+width = 340
+height = "content"
+max_height = 420
+placement = "attached"
+open_near_click = true

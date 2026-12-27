@@ -52,18 +52,19 @@ source=(user-realtime.conf gemini-modules.service module-aliases gemini-audio.se
         firstboot gemini-firstboot.service umbriel-session first-login sleep.conf geoclue.conf
         gemini-hw@.service hw-radio.conf gemini idle-timeout battery-guard battery-guard.conf
         gemini-battery-guard.service upower.conf dma-heap.rules mpv.conf
-        noctalia-power.toml sudoers-cpus-dark lid-unplug lid-unplug.rules charger-changed
+        noctalia-power.toml noctalia-mobile.toml sudoers-cpus-dark lid-unplug lid-unplug.rules charger-changed
         charger-changed.rules power-profiles.c gemini-power-profiles.service power-profiles.dbus-service
         power-profiles.dbus-policy vconsole-setup.service upower-order.conf wifi-power-save
         wifi-power-save.rules qutebrowser qt-location.c gemini.gpg gemini-trusted gemini-mldsa.pub
         verify-list gemini-verify-list.hook language-set gemini-language gemini-language.service gemini-language.sh languages.tsv
         noctalia-ja.toml setup-ja.json setup setup-apply setup.qml keys-kana.otf.base64 setup.toml setup-progress.c
         progress-page.c cache-warm gemini-cache-warm.service gemini-cache-record.service
-        gemini-cache-warm.hook)
+        gemini-cache-warm.hook mobile-plugin.toml mobile-service.luau mobile-indicator.luau
+        mobile-look.luau mobile-panel.luau mobile-en.json mobile-ja.json)
 sha256sums=(SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP
             SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP
             SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP
-            SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP)
+            SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP)
 
 build() {
     gcc $CPPFLAGS $CFLAGS -Wall $LDFLAGS -o power-profiles power-profiles.c -lsystemd
@@ -152,6 +153,16 @@ package() {
     # Noctalia settings that cut wakeups on battery; first-login links them into each user's
     # config directory, since Noctalia reads only that.
     install -Dm644 noctalia-power.toml "$pkgdir/usr/share/gemini/noctalia/10-gemini-power.toml"
+    # The mobile network icon: a Noctalia plugin, and the settings that put it in the bar. It hides
+    # unless a modem's package brings /usr/share/gemini/modem.conf.
+    install -Dm644 noctalia-mobile.toml "$pkgdir/usr/share/gemini/noctalia/20-gemini-mobile.toml"
+    local file plugin="$pkgdir/usr/share/noctalia/plugins/mobile"
+    for file in plugin.toml service.luau indicator.luau look.luau panel.luau; do
+        install -Dm644 "mobile-$file" "$plugin/$file"
+    done
+    for file in en.json ja.json; do
+        install -Dm644 "mobile-$file" "$plugin/translations/$file"
+    done
     install -Dm755 battery-guard "$pkgdir/usr/lib/gemini/battery-guard"
     install -Dm644 battery-guard.conf "$pkgdir/etc/gemini/battery-guard.conf"
     install -Dm644 gemini-battery-guard.service "$pkgdir/usr/lib/systemd/system/gemini-battery-guard.service"

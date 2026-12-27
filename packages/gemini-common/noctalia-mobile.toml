@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: MIT
+# The mobile network icon, above Wi-Fi (owner, 2026-12-27: "we have icons in the bar for wifi/bt/sound
+# but nothing for gsm"). It hides where there is no modem to switch. first-login links this file into
+# each user's ~/.config/noctalia once, so that cards from before it get the icon too; remove the link
+# to drop it. Lists replace those of 00-gemini.toml, so they are repeated whole.
+[bar.default]
+end = ["mobile", "network", "bluetooth", "volume", "battery"]
+
+[widget.mobile]
+type = "gemini/mobile:indicator"
+scale = 1.6
+
+[plugins]
+enabled = ["gemini/gnss", "gemini/mobile"]

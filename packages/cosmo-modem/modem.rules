@@ -1,0 +1,14 @@
+// SPDX-License-Identifier: MIT
+// The person at the device may switch the modem's service, and the modem's radio and SIM through
+// ModemManager, without a password: the mobile network icon in the bar does.
+polkit.addRule(function(action, subject) {
+    if (!subject.active || !subject.local)
+        return undefined;
+    if (action.id == "org.freedesktop.ModemManager1.Device.Control")
+        return polkit.Result.YES;
+    if (action.id == "org.freedesktop.systemd1.manage-units" &&
+        action.lookup("unit") == "cosmo-modem.service" &&
+        (action.lookup("verb") == "start" || action.lookup("verb") == "stop"))
+        return polkit.Result.YES;
+    return undefined;
+});

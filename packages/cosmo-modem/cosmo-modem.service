@@ -3,6 +3,8 @@
 # It can run once after each start of the Cosmo, and the Cosmo does not sleep while it runs.
 [Unit]
 Description=Mobile network modem (MT6771)
+# ModemManager runs while the modem has power, and not otherwise (modemmanager.conf).
+Wants=ModemManager.service
 Before=ModemManager.service
 
 [Service]
