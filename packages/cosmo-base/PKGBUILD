@@ -60,8 +60,6 @@ prepare() {
     sed -i 's/notify-send -a Gemini/notify-send -a Cosmo/' first-login
     sed -i 's/snd-soc-mt6797-afe/snd-soc-mt8183-afe/' gemini-audio.service
     sed -i 's,mediatek/mt6797/WIFI\.storage,WIFI_RAM_CODE_6759,; s/MT6797/MT6771/' gemini-wifi.service
-    # The software part of the cameras' picture runs on the CPUs in the browser.
-    sed -i 's/^exec libcamerify/export LIBCAMERA_SOFTISP_MODE=cpu\n&/' qutebrowser
 }
 
 eval "_gemini_$(declare -f package)"
