@@ -2,13 +2,17 @@
 # SPDX-License-Identifier: MIT
 """Run the Cosmo's built-in modem and serve it its settings.
 
-usage: cosmo-modemd [--root DIR] [--lib DIR]
+usage: cosmo-modemd [--root DIR] [--work DIR] [--lib DIR]
 
 The modem keeps its settings and calibration, the IMEI among them, on the partitions nvdata, protect1
 and protect2, and asks the main processor for them. The first run reads those partitions, without
 mounting or changing them, and copies the modem's files to DIR (/var/lib/cosmo-modem/files). The modem
 works on that copy from then on: what it writes stays there and never reaches a partition, so Android
 and its modem settings stay as they are. Delete the copy to start again from the partitions.
+
+The modem crashes if it waits a few seconds for a file, and a microSD card can take that long when others use it.
+So the modem works on a copy in memory (--work), and what it changes is saved to DIR in the background: after a
+second of quiet, or after 5 seconds, and at the end. If the Cosmo loses its power, the last seconds are lost.
 
 Then it starts the modem through the driver md1-mt6771, and it stops the modem when it is stopped itself.
 Once the modem is up the kernel has a port for its commands, which ModemManager finds. This program sends
@@ -20,16 +24,21 @@ start of the Cosmo.
 """
 
 import argparse
+import ctypes
 import os
+import shutil
 import signal
 import sys
 import threading
+import time
 
 DRIVER = "/sys/bus/platform/devices/10209000.modem"
 CHANNEL = "/dev/md1-files"
 USED = "/run/cosmo-modem.used"          # gone after a restart, as is the modem's changed program
 NOT_AGAIN = 3                           # systemd does not try again after this one
 LARGEST = 4096
+HALF = ".new"                           # a file being saved
+QUIET, LATEST = 1, 5                    # seconds without a request, or since the first one, until changes are saved
 
 
 def say(text):
@@ -65,7 +74,100 @@ def give(fd, data):
         data = data[os.write(fd, data):]
 
 
-def serve(fd, files, totals):
+class Saver:
+    """Brings what changes in `work` to `root`. The modem's requests hold `lock`, so all files saved at once
+    are from one moment, and nothing slow happens while it is held here."""
+
+    def __init__(self, work, root):
+        self.work, self.root, self.lock = work, root, threading.Lock()
+        self.asked, self.ending = threading.Event(), threading.Event()
+        self.last = 0
+        self.saved = 0
+        self.known = self.look()[0]
+        self.thread = threading.Thread(target=self.run, daemon=True)
+        self.thread.start()
+
+    def look(self):
+        """What identifies each file's state, and the directories, parents first."""
+        files, folders = {}, []
+        for place, _, names in os.walk(self.work):
+            folders.append(os.path.relpath(place, self.work))
+            for name in names:
+                path = os.path.join(place, name)
+                stat = os.stat(path)
+                files[os.path.relpath(path, self.work)] = stat.st_ino, stat.st_size, stat.st_mtime_ns
+        return files, folders
+
+    def request(self):
+        self.last = time.monotonic()
+        self.asked.set()
+
+    def run(self):
+        while not self.ending.is_set():
+            self.asked.wait()
+            first = time.monotonic()
+            while (not self.ending.is_set() and time.monotonic() < first + LATEST and
+                   time.monotonic() < self.last + QUIET):
+                self.ending.wait(0.2)
+            self.asked.clear()
+            try:
+                self.save()
+            except OSError:                             # tried again after the next request, and at the end
+                pass
+
+    def save(self):
+        with self.lock:
+            files, folders = self.look()
+            new = {}
+            for name in files:
+                if files[name] != self.known.get(name):
+                    with open(os.path.join(self.work, name), "rb") as file:
+                        new[name] = file.read()
+        for name in set(self.known) - set(files):
+            try:
+                os.unlink(os.path.join(self.root, name))
+            except FileNotFoundError:
+                pass
+            del self.known[name]
+        for place, _, _ in sorted(os.walk(self.root), reverse=True):
+            if os.path.relpath(place, self.root) not in folders:
+                shutil.rmtree(place)
+        for name in folders:
+            os.makedirs(os.path.join(self.root, name), 0o700, exist_ok=True)
+        half = os.path.join(self.root, HALF)
+        for name, content in new.items():
+            with open(half, "wb") as file:
+                file.write(content)
+                file.flush()
+                os.fsync(file.fileno())
+            os.utime(half, ns=(files[name][2], files[name][2]))
+            os.replace(half, os.path.join(self.root, name))
+            self.known[name] = files[name]
+            self.saved += 1
+        for place in {os.path.dirname(os.path.join(self.root, name)) for name in new}:
+            fd = os.open(place, os.O_RDONLY)
+            os.fsync(fd)
+            os.close(fd)
+
+    def finish(self):
+        """All that changed is on the disk when this returns."""
+        self.ending.set()
+        self.asked.set()
+        self.thread.join()
+        try:
+            self.save()
+            say("%d changed files saved" % self.saved)
+        except OSError as error:
+            say("NOT all changed files could be saved: %s" % error.strerror)
+
+
+def stay_in_memory():
+    """Nothing of this program is read from the disk again while the modem waits."""
+    if ctypes.CDLL(None).mlockall(1 | 2):
+        say("this program could not be kept in memory")
+
+
+def serve(fd, files, totals, saver):
     """Answer requests until the channel ends."""
     while True:
         size = int.from_bytes(exactly(fd, 4), "little")
@@ -73,18 +175,23 @@ def serve(fd, files, totals):
             raise EOFError
         message = exactly(fd, size)
         totals["requests"] += 1
+        begin = time.monotonic()
         try:
-            replies = files.receive(message)
+            with saver.lock:
+                replies = files.receive(message)
         except ValueError:
             totals["refused"] += 1
             continue
         for reply in replies:
             give(fd, len(reply).to_bytes(4, "little") + reply)
+        totals["slowest"] = max(totals["slowest"], time.monotonic() - begin)
+        saver.request()
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--root", default="/var/lib/cosmo-modem/files")
+    parser.add_argument("--work", default="/run/cosmo-modem/files")
     parser.add_argument("--lib", default="/usr/lib/cosmo-modem")
     args = parser.parse_args()
     sys.path.insert(0, args.lib)
@@ -103,8 +210,14 @@ def main():
             say("the modem's settings could not be copied: %s" % (error.strerror if isinstance(error, OSError) else error))
             return NOT_AGAIN
 
-    totals = {"requests": 0, "refused": 0}
-    files = modem_files.Files(args.root, sync=True)
+    totals = {"requests": 0, "refused": 0, "slowest": 0}
+    if os.path.exists(os.path.join(args.root, HALF)):
+        os.unlink(os.path.join(args.root, HALF))
+    shutil.rmtree(args.work, ignore_errors=True)
+    shutil.copytree(args.root, args.work)
+    stay_in_memory()
+    threading.stack_size(512 * 1024)                    # all of it counts as used from now on
+    files, saver = modem_files.Files(args.work), Saver(args.work, args.root)
     fd = os.open(CHANNEL, os.O_RDWR)
     stopping = threading.Event()
 
@@ -113,7 +226,7 @@ def main():
 
     def server():
         try:
-            serve(fd, files, totals)
+            serve(fd, files, totals, saver)
         except (EOFError, OSError) as error:
             say("the file channel ended: %s" % type(error).__name__)
         stop()
@@ -145,7 +258,8 @@ def main():
         say("the modem is off: %s" % file.read().strip())
     if outcome:
         say("the driver reports: %s" % outcome[0])
-    say("%(requests)d file requests, %(refused)d refused" % totals)
+    say("%(requests)d file requests, %(refused)d refused, slowest answer %(slowest).3f s" % totals)
+    saver.finish()
     # The server thread still waits for the next request; leaving ends it.
     sys.stdout.flush()
     os._exit(NOT_AGAIN if outcome else 0)

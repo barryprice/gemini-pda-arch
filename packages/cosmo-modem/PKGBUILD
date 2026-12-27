@@ -5,7 +5,7 @@
 # (userspace/modem and tools).
 pkgname=cosmo-modem
 pkgver=1
-pkgrel=4
+pkgrel=5
 pkgdesc='Cosmo Communicator modem: runs the MT6771 modem from a copy of its settings'
 arch=('aarch64')
 url='https://github.com/ixoo/gemini-pda-arch'

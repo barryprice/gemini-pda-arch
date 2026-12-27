@@ -14,6 +14,10 @@ ExecStart=/usr/lib/cosmo-modem/cosmo-modemd
 ExecStopPost=-+/bin/sh -c '[ "$$(systemctl show -P Job cosmo-modem.service)" ] || systemctl --no-block stop ModemManager.service'
 StateDirectory=cosmo-modem
 StateDirectoryMode=0700
+# The modem's files while it runs, in memory. It waits only a few seconds for one.
+RuntimeDirectory=cosmo-modem
+RuntimeDirectoryMode=0700
+Nice=-10
 TimeoutStopSec=60
 NoNewPrivileges=yes
 ProtectSystem=strict

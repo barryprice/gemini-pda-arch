@@ -12,6 +12,7 @@ the operation, then the number of items and each item as length, data and paddin
 long message comes in pieces of up to 3456 bytes, each with the first five words repeated.
 """
 
+import codecs
 import errno
 import fnmatch
 import os
@@ -102,13 +103,18 @@ def take(image, target):
         shutil.rmtree(new, ignore_errors=True)
 
 
+# Python would read these from the disk at the first request that needs them, while the modem waits.
+codecs.lookup("utf-16-le")
+time.localtime()
+
+
 class Files:
     """Answers requests from `root`, which has nvdata/, protect_f/ and protect_s/ as the partitions do.
-    `log` gets one line for each request: names and sizes, never contents. With `sync`, a file
-    that the modem closes is on the disk before it hears so."""
+    `log` gets one line for each request: names and sizes, never contents.
+    The modem crashes if an answer takes seconds, so `root` had better not be on a slow disk."""
 
-    def __init__(self, root, log=lambda line: None, sync=False):
-        self.root, self.log, self.sync = os.path.realpath(root), log, sync
+    def __init__(self, root, log=lambda line: None):
+        self.root, self.log = os.path.realpath(root), log
         self.handles = {}           # number -> file descriptor, or list of entries still to find
         self.pieces = {}            # buffer number -> message so far
 
@@ -237,8 +243,6 @@ class Files:
     def close(self, handle):
         fd = self.file(handle)
         del self.handles[number(handle)]
-        if self.sync:
-            os.fsync(fd)
         os.close(fd)
         return 0
 
