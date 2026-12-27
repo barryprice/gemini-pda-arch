@@ -1,0 +1,40 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# Build ModemManager's plugin for the MT6771's modem.
+#
+# usage: build-plugin MODEMMANAGER-SOURCE OUTPUT-DIR [meson options, such as --cross-file FILE]
+#
+# The source has to be the version of the ModemManager that will load the plugin (Arch: 1.24.2). It is
+# copied, not changed. Needs meson, ninja, xsltproc, a C compiler, and GLib's, D-Bus's and systemd's headers.
+# Only the plugin and what it is compiled against are built. Copy libmm-plugin-mt6771.so to
+# /usr/lib/ModemManager and restart ModemManager.
+set -eu
+[ $# -ge 2 ] || { sed -n '5,10p' "$0" >&2; exit 2; }
+here=$(cd "$(dirname "$0")" && pwd)
+mkdir -p "$2"
+out=$(cd "$2" && pwd)
+source=$1
+shift 2
+
+work=$(mktemp -d)
+trap 'rm -r "$work"' EXIT
+cp -r "$source" "$work/source"
+mkdir "$work/source/src/plugins/mt6771"
+cp "$here/mm-plugin-mt6771.c" "$work/source/src/plugins/mt6771/"
+list=$work/source/src/plugins/meson.build
+grep -qx 'builtin_sources = \[\]' "$list" || { echo "build-plugin: this ModemManager lists its plugins another way" >&2; exit 1; }
+sed -i "/^builtin_sources = \[\]\$/i\\
+plugins += {'plugin-mt6771': {\\
+  'plugin': true,\\
+  'module': {'sources': files('mt6771/mm-plugin-mt6771.c'), 'include_directories': plugins_incs, 'c_args': '-DMM_MODULE_NAME=\"mt6771\"'},\\
+}}\\
+" "$list"
+
+# Suspend support changes the layout of ModemManager's classes: it has to be as in the real one, on.
+# The other options don't, so whatever needs more libraries is off.
+meson setup "$work/build" "$work/source" --buildtype=release -Dauto_features=disabled \
+    -Dsystemd_suspend_resume=true -Dudev=false -Dudevdir=/usr/lib/udev -Dsystemdsystemunitdir=no \
+    -Dsystemd_journal=false -Dpolkit=no -Dqmi=false -Dmbim=false -Dqrtr=false -Dintrospection=false \
+    -Dvapi=false -Dman=false -Dgtk_doc=false -Dbash_completion=false -Dtests=false -Dexamples=false "$@"
+ninja -C "$work/build" src/plugins/libmm-plugin-mt6771.so
+cp "$work/build/src/plugins/libmm-plugin-mt6771.so" "$out/"

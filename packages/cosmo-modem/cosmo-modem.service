@@ -10,6 +10,8 @@ Before=ModemManager.service
 [Service]
 ExecStartPre=/usr/bin/modprobe -a mt6577_auxadc wwan md1-mt6771
 ExecStart=/usr/lib/cosmo-modem/cosmo-modemd
+# If the modem ends by itself, ModemManager has nothing left to do. A stop or a restart is systemd's matter.
+ExecStopPost=-+/bin/sh -c '[ "$$(systemctl show -P Job cosmo-modem.service)" ] || systemctl --no-block stop ModemManager.service'
 StateDirectory=cosmo-modem
 StateDirectoryMode=0700
 TimeoutStopSec=60
