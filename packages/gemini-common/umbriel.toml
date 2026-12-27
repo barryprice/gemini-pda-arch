@@ -59,6 +59,7 @@ radius = 3
 "Ctrl+Alt+A" = { action = "spawn noctalia msg panel-toggle control-center", repeat = false }
 "Ctrl+Alt+N" = { action = "spawn noctalia msg panel-toggle control-center network", repeat = false }
 "Ctrl+Alt+B" = { action = "spawn noctalia msg panel-toggle control-center bluetooth", repeat = false }
+"Ctrl+Alt+M" = { action = "spawn noctalia msg panel-toggle control-center mobile", repeat = false }
 "Ctrl+Alt+Backspace" = { action = "spawn noctalia msg panel-toggle session", repeat = false }
 "Ctrl+Alt+Z" = { action = "spawn noctalia msg window-switcher", repeat = false }
 "Ctrl+Alt+T" = { action = "spawn foot", repeat = false }
@@ -97,7 +98,7 @@ radius = 3
 "Ctrl+Alt+V" = { action = "window-toggle-floating", repeat = false }
 
 # Fn plus a letter, as printed on the keys: Q W E media, T mute, C V volume, B N
-# brightness, R Print (Umbriel matches the Fn modifier as Mod5).
+# brightness, R Print, F the mobile network (Umbriel matches the Fn modifier as Mod5).
 "Mod5+XF86AudioPlay" = { action = "spawn noctalia msg media toggle", allow_when_locked = true, repeat = false }
 "Mod5+XF86AudioPrev" = { action = "spawn noctalia msg media previous", allow_when_locked = true }
 "Mod5+XF86AudioNext" = { action = "spawn noctalia msg media next", allow_when_locked = true }
@@ -106,6 +107,7 @@ radius = 3
 "Mod5+XF86AudioRaiseVolume" = { action = "spawn noctalia msg volume-up", allow_when_locked = true }
 "Mod5+XF86MonBrightnessDown" = { action = "spawn noctalia msg brightness-down", allow_when_locked = true }
 "Mod5+XF86MonBrightnessUp" = { action = "spawn noctalia msg brightness-up", allow_when_locked = true }
+"Mod5+XF86UWB" = { action = "spawn noctalia msg plugin gemini/mobile:modem all toggle", repeat = false }
 "Mod5+Print" = { action = "spawn noctalia msg screenshot-region", repeat = false }
 
 # Closing the lid powers the panel's pipeline off, not just its backlight (2026-11-24). The

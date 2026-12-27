@@ -1,0 +1,407 @@
+A Mobile tab in the control centre, and room for more tiles (gemini-pda-mainline, MIT).
+
+Noctalia's tabs are fixed, and it has none for a built-in modem (owner, 2026-12-27: "It should be
+integrated in Noctalia"). The tab comes between Network and Bluetooth and draws the panel of
+gemini-common's plugin gemini/mobile, so only that plugin knows the modem. Where no modem's package
+brings /usr/share/gemini/modem.conf there is no tab and no tile; where one does, the Network tab
+leaves its own card for the modem out. The Home tab shows up to eight tiles in the height of six,
+and the row of tabs moves closer together when one more would not fit.
+
+diff --git a/assets/translations/en.json b/assets/translations/en.json
+index d904c4f..fae43b6 100644
+--- a/assets/translations/en.json
++++ b/assets/translations/en.json
+@@ -553,6 +553,7 @@
+       "calendar": "Calendar",
+       "home": "Home",
+       "media": "Media",
++      "mobile": "Mobile",
+       "monitor": "Monitor",
+       "network": "Network",
+       "notifications": "Notifications",
+diff --git a/assets/translations/ja.json b/assets/translations/ja.json
+index f992b67..e55d7e7 100644
+--- a/assets/translations/ja.json
++++ b/assets/translations/ja.json
+@@ -545,6 +545,7 @@
+       "calendar": "カレンダー",
+       "home": "ホーム",
+       "media": "メディア",
++      "mobile": "モバイル",
+       "monitor": "画面",
+       "network": "ネットワーク",
+       "notifications": "通知",
+diff --git a/meson.build b/meson.build
+index b8653f1..fae2a2d 100644
+--- a/meson.build
++++ b/meson.build
+@@ -628,6 +628,7 @@ _noctalia_sources = files(
+   'src/shell/control_center/tabs/media_tab.cpp',
+   'src/shell/control_center/tabs/network_tab.cpp',
+   'src/shell/control_center/tabs/notifications_tab.cpp',
++  'src/shell/control_center/tabs/plugin_tab.cpp',
+   'src/shell/control_center/tabs/power_tab.cpp',
+   'src/shell/control_center/tabs/screen_time_tab.cpp',
+   'src/shell/control_center/tabs/home_tab.cpp',
+diff --git a/src/shell/control_center/control_center_panel.cpp b/src/shell/control_center/control_center_panel.cpp
+index 815a9a5..630f9f7 100644
+--- a/src/shell/control_center/control_center_panel.cpp
++++ b/src/shell/control_center/control_center_panel.cpp
+@@ -66,8 +66,11 @@ ControlCenterPanel::ControlCenterPanel(const ControlCenterServices& services) {
+       std::make_unique<CalendarTab>(services.config, services.calendar, services.platform);
+   m_tabs[tabIndex(TabId::Notifications)] =
+       std::make_unique<NotificationsTab>(services.notifications, services.platform, services.config);
+-  m_tabs[tabIndex(TabId::Network)] =
+-      std::make_unique<NetworkTab>(services.network, services.networkSecrets, services.externalIp, services.modem);
++  // A built-in modem has a tab of its own, so the Network tab leaves it out.
++  m_tabs[tabIndex(TabId::Network)] = std::make_unique<NetworkTab>(
++      services.network, services.networkSecrets, services.externalIp, hasBuiltinModem() ? nullptr : services.modem
++  );
++  m_tabs[tabIndex(TabId::Mobile)] = std::make_unique<PluginTab>("gemini/mobile:panel", services);
+   m_tabs[tabIndex(TabId::Bluetooth)] = std::make_unique<BluetoothTab>(services.bluetooth, services.bluetoothAgent);
+   m_tabs[tabIndex(TabId::Monitor)] = std::make_unique<MonitorTab>(services.brightness, services.config);
+   m_tabs[tabIndex(TabId::System)] = std::make_unique<SystemTab>(services.sysmon);
+@@ -343,8 +346,24 @@ void ControlCenterPanel::doLayout(Renderer& renderer, float width, float height)
+     layoutFullSidebarWidth(renderer);
+   }
+ 
++  if (m_sidebarNav != nullptr) {
++    m_sidebarNav->setGap(Style::spaceXs * contentScale());
++  }
+   m_rootLayout->setSize(width, height);
+   m_rootLayout->layout(renderer);
++  if (m_sidebarNav != nullptr && m_sidebar != nullptr) {
++    // One tab too many for the height: move them closer together rather than scroll.
++    const auto tabs = std::ranges::count_if(m_tabButtons, [](const Button* button) {
++      return button != nullptr && button->visible();
++    });
++    const float excess =
++        m_sidebarNav->height() - (m_sidebar->height() - m_sidebar->paddingTop() - m_sidebar->paddingBottom());
++    const float closer = tabs > 1 ? excess / static_cast<float>(tabs - 1) : 0.0F;
++    if (closer > 0.0F && closer <= m_sidebarNav->gap()) {
++      m_sidebarNav->setGap(m_sidebarNav->gap() - closer);
++      m_rootLayout->layout(renderer);
++    }
++  }
+ 
+   const float contentInnerWidth =
+       std::max(0.0F, m_content->width() - (m_content->paddingLeft() + m_content->paddingRight()));
+@@ -504,6 +523,8 @@ bool ControlCenterPanel::isTabFeatureAvailable(TabId tab) const {
+     switch (tab) {
+     case TabId::ScreenTime:
+       return false;
++    case TabId::Mobile:
++      return hasBuiltinModem();
+     case TabId::Power:
+       return m_hasPowerServices;
+     default:
+@@ -512,6 +533,8 @@ bool ControlCenterPanel::isTabFeatureAvailable(TabId tab) const {
+   }
+   const auto& cfg = m_config->config();
+   switch (tab) {
++  case TabId::Mobile:
++    return hasBuiltinModem();
+   case TabId::Weather:
+     return cfg.weather.enabled;
+   case TabId::ScreenTime:
+diff --git a/src/shell/control_center/control_center_panel.h b/src/shell/control_center/control_center_panel.h
+index 2c4a2c8..7b5cb9f 100644
+--- a/src/shell/control_center/control_center_panel.h
++++ b/src/shell/control_center/control_center_panel.h
+@@ -11,6 +11,7 @@
+ #include "shell/control_center/tabs/monitor_tab.h"
+ #include "shell/control_center/tabs/network_tab.h"
+ #include "shell/control_center/tabs/notifications_tab.h"
++#include "shell/control_center/tabs/plugin_tab.h"
+ #include "shell/control_center/tabs/power_tab.h"
+ #include "shell/control_center/tabs/system_tab.h"
+ #include "shell/control_center/tabs/weather_tab.h"
+@@ -113,6 +114,7 @@ private:
+     Monitor,
+     System,
+     Network,
++    Mobile,
+     Bluetooth,
+     Weather,
+     Calendar,
+@@ -138,6 +140,7 @@ private:
+       {TabId::System, "system", "control-center.tabs.system", "activity-heartbeat"},
+       {TabId::Power, "power", "control-center.tabs.power", "battery-charging-2"},
+       {TabId::Network, "network", "control-center.tabs.network", "wifi"},
++      {TabId::Mobile, "mobile", "control-center.tabs.mobile", "cell-signal-5"},
+       {TabId::Bluetooth, "bluetooth", "control-center.tabs.bluetooth", "bluetooth"},
+       {TabId::Weather, "weather", "control-center.tabs.weather", "weather-cloud-sun"},
+       {TabId::Calendar, "calendar", "control-center.tabs.calendar", "calendar-event"},
+diff --git a/src/shell/control_center/tabs/home_tab.cpp b/src/shell/control_center/tabs/home_tab.cpp
+index 0247286..d843891 100644
+--- a/src/shell/control_center/tabs/home_tab.cpp
++++ b/src/shell/control_center/tabs/home_tab.cpp
+@@ -15,6 +15,7 @@
+ #include "render/scene/input_area.h"
+ #include "scripting/plugin_id.h"
+ #include "shell/control_center/shortcut_registry.h"
++#include "shell/control_center/tabs/plugin_tab.h"
+ #include "shell/dialogs/file_dialog.h"
+ #include "shell/panel/panel_button_style.h"
+ #include "shell/panel/panel_manager.h"
+@@ -62,6 +63,8 @@ namespace {
+   constexpr std::size_t kHomeStackedShortcutMax = 2;
+   // Square tiles are trimmed slightly (height = width * trim) so the grid stays compact.
+   constexpr float kHomeShortcutSquareTrim = 0.82F;
++  // More rows than this share the height of as many: the labels need the width.
++  constexpr std::size_t kHomeShortcutSquareRows = 3;
+   constexpr auto kHomeTransientPositionRegressionWindow = std::chrono::milliseconds(1500);
+   constexpr std::int64_t kHomeTransientPositionRegressionFloorUs = 5'000'000;
+   constexpr std::int64_t kHomeTransientPositionRegressionCeilingUs = 1'500'000;
+@@ -545,7 +548,7 @@ std::unique_ptr<Flex> HomeTab::create() {
+   // --- Shortcuts (right of media + clock) ---
+   const auto& shortcuts =
+       m_config != nullptr ? m_config->config().controlCenter.shortcuts : std::vector<ShortcutConfig>{};
+-  const std::size_t count = std::min(shortcuts.size(), std::size_t{6});
++  const std::size_t count = std::min(shortcuts.size(), std::size_t{8});
+ 
+   auto grid = std::make_unique<GridView>();
+   grid->setColumns(kHomeShortcutGridColumns);
+@@ -591,6 +594,9 @@ std::unique_ptr<Flex> HomeTab::create() {
+ 
+   for (std::size_t i = 0; i < count; ++i) {
+     const auto& sc = shortcuts[i];
++    if (sc.type == "gemini/mobile:toggle" && !hasBuiltinModem()) {
++      continue;
++    }
+     auto shortcut = takeReusable(sc.type);
+     if (shortcut != nullptr && pluginsChanged && scripting::isValidPluginEntryId(sc.type)) {
+       shortcut.reset();
+@@ -677,6 +683,13 @@ std::unique_ptr<Flex> HomeTab::create() {
+     m_shortcutPads.push_back(std::move(pad));
+     grid->addChild(std::move(btn));
+   }
++  if (m_shortcutPads.size() > kHomeShortcutSquareRows * kHomeShortcutGridColumns) {
++    // Lower tiles: what they hold moves closer together, so the labels keep off the edge.
++    for (auto& pad : m_shortcutPads) {
++      pad.button->setPadding(Style::spaceXs * scale, Style::spaceSm * scale);
++      pad.button->setGap(0.0F);
++    }
++  }
+ 
+   if (m_shortcutPads.size() <= kHomeStackedShortcutMax) {
+     grid->setColumns(1);
+@@ -755,8 +768,9 @@ void HomeTab::doLayout(Renderer& renderer, float contentWidth, float bodyHeight)
+     const float userCardReserve = homeAvatarSize(scale) + 2.0F * (Style::spaceSm + Style::spaceXs) * scale;
+     const float rootGap = m_rootLayout->gap();
+     const float availForGrid = std::max(1.0F, bodyHeight - userCardReserve - rootGap);
++    const std::size_t squareRows = std::min(heightRows, kHomeShortcutSquareRows);
+     const float maxCellSide = std::max(
+-        1.0F, (availForGrid - static_cast<float>(heightRows - 1) * rowGap - padV) / static_cast<float>(heightRows)
++        1.0F, (availForGrid - static_cast<float>(squareRows - 1) * rowGap - padV) / static_cast<float>(squareRows)
+     );
+     const float maxGridWidth = static_cast<float>(cols) * (maxCellSide / kHomeShortcutSquareTrim)
+         + static_cast<float>(cols - 1) * colGap
+@@ -908,9 +922,10 @@ void HomeTab::doLayout(Renderer& renderer, float contentWidth, float bodyHeight)
+       }
+     }
+ 
++    const std::size_t squareRows = std::min(heightRows, kHomeShortcutSquareRows);
+     const float gridH = std::round(
+-        static_cast<float>(heightRows) * cellSide
+-        + static_cast<float>(heightRows - 1) * m_shortcutsGrid->rowGap()
++        static_cast<float>(squareRows) * cellSide
++        + static_cast<float>(squareRows - 1) * m_shortcutsGrid->rowGap()
+         + m_shortcutsGrid->paddingTop()
+         + m_shortcutsGrid->paddingBottom()
+     );
+diff --git a/src/shell/control_center/tabs/plugin_tab.cpp b/src/shell/control_center/tabs/plugin_tab.cpp
+new file mode 100644
+index 0000000..f5f33fb
+--- /dev/null
++++ b/src/shell/control_center/tabs/plugin_tab.cpp
+@@ -0,0 +1,132 @@
++#include "shell/control_center/tabs/plugin_tab.h"
++
++#include "config/config_service.h"
++#include "core/log.h"
++#include "scripting/plugin_manifest.h"
++#include "scripting/plugin_registry.h"
++#include "shell/control_center/control_center_services.h"
++#include "shell/panel/panel_manager.h"
++#include "ui/builders.h"
++#include "ui/controls/flex.h"
++#include "ui/controls/scroll_view.h"
++
++#include <filesystem>
++#include <fstream>
++#include <iterator>
++#include <system_error>
++#include <utility>
++
++namespace {
++  constexpr Logger kLog("plugin-tab");
++} // namespace
++
++bool hasBuiltinModem() {
++  std::error_code error;
++  return std::filesystem::exists("/usr/share/gemini/modem.conf", error);
++}
++
++PluginTab::PluginTab(std::string entryId, const ControlCenterServices& services)
++    : m_entryId(std::move(entryId)), m_scriptApi(services.scriptApi), m_httpClient(services.httpClient),
++      m_clipboard(services.clipboard) {
++  m_reconciler.setCallbackSink([this](const ui::UiTreeReconciler::ControlCallback& callback) {
++    if (m_runtime != nullptr) {
++      (void)m_runtime->enqueueCallStrings(
++          callback.fn, callback.arg1, callback.arg2, {}, callback.coalesce, callback.coalesceKey
++      );
++    }
++  });
++  m_reconciler.setFocusRequestSink([this](InputArea* area) { m_focus = area; });
++}
++
++PluginTab::~PluginTab() {
++  *m_alive = false;
++  if (m_runtime != nullptr) {
++    m_runtime->unsubscribe(m_subscription);
++    m_runtime->stop();
++  }
++}
++
++std::unique_ptr<Flex> PluginTab::create() {
++  // The scene is built anew on each open, and the reconciler's nodes went with the last one.
++  m_reconciler.reset();
++  m_focus = nullptr;
++  if (m_runtime == nullptr && hasBuiltinModem()) {
++    startScript();
++  }
++  return ui::column({.out = &m_root, .align = FlexAlign::Stretch});
++}
++
++void PluginTab::startScript() {
++  auto& registry = scripting::PluginRegistry::instance();
++  registry.ensureScanned();
++  const auto entry = registry.resolve(m_entryId);
++  if (!entry.has_value() || m_scriptApi == nullptr) {
++    kLog.info("{} is not enabled", m_entryId);
++    return;
++  }
++  std::ifstream file(entry->sourcePath);
++  std::string source{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
++  if (source.empty()) {
++    kLog.warn("{}: cannot read {}", m_entryId, entry->sourcePath.string());
++    return;
++  }
++
++  m_runtime = std::make_shared<scripting::ScriptRuntime>(
++      m_entryId, scripting::seedEntrySettings(*entry->entry, {}), *m_scriptApi, entry->pluginDir, m_httpClient,
++      m_clipboard
++  );
++  m_subscription = m_runtime->subscribe([this, alive = std::weak_ptr<bool>(m_alive)](scripting::ScriptResult result) {
++    const auto token = alive.lock();
++    if (token == nullptr || !*token) {
++      return;
++    }
++    if (result.patch.uiTree.has_value() && (!m_tree.has_value() || *result.patch.uiTree != *m_tree)) {
++      m_tree = std::move(*result.patch.uiTree);
++      PanelManager::instance().refreshPanel("control-center");
++    }
++  });
++  m_runtime->start(entry->sourcePath.string(), std::move(source), {});
++}
++
++void PluginTab::call(const char* function) {
++  if (m_runtime != nullptr) {
++    (void)m_runtime->enqueueCall(function, {});
++  }
++}
++
++void PluginTab::setActive(bool active) {
++  if (active != m_active) {
++    m_active = active;
++    call(active ? "onOpen" : "onClose");
++  }
++}
++
++void PluginTab::onClose() {
++  m_root = nullptr;
++  m_focus = nullptr;
++}
++
++void PluginTab::doLayout(Renderer& renderer, float contentWidth, float bodyHeight) {
++  if (m_root == nullptr) {
++    return;
++  }
++  if (m_tree.has_value()) {
++    m_reconciler.setScale(contentScale());
++    m_reconciler.reconcile(*m_root, *m_tree, renderer);
++    // Flush with the other tabs' cards.
++    for (const auto& child : m_root->children()) {
++      if (auto* scroll = dynamic_cast<ScrollView*>(child.get()); scroll != nullptr) {
++        scroll->setViewportPaddingH(0.0F);
++        scroll->setViewportPaddingV(0.0F);
++      }
++    }
++  }
++  m_root->setSize(contentWidth, bodyHeight);
++  m_root->layout(renderer);
++}
++
++void PluginTab::doUpdate(Renderer& /*renderer*/) {
++  if (InputArea* area = std::exchange(m_focus, nullptr); area != nullptr && m_active) {
++    PanelManager::instance().focusArea(area);
++  }
++}
+diff --git a/src/shell/control_center/tabs/plugin_tab.h b/src/shell/control_center/tabs/plugin_tab.h
+new file mode 100644
+index 0000000..9caa1f9
+--- /dev/null
++++ b/src/shell/control_center/tabs/plugin_tab.h
+@@ -0,0 +1,51 @@
++#pragma once
++
++#include "scripting/script_runtime.h"
++#include "scripting/ui/ui_tree.h"
++#include "scripting/ui/ui_tree_reconciler.h"
++#include "shell/control_center/tab.h"
++
++#include <memory>
++#include <optional>
++#include <string>
++
++class ClipboardService;
++class Flex;
++class HttpClient;
++class InputArea;
++struct ControlCenterServices;
++
++// Whether the device has a modem that its packages can switch: the modem's package has this file.
++bool hasBuiltinModem();
++
++// A control-center tab drawn by a plugin's `[[panel]]` entry, which renders the same tree here as in a
++// panel of its own. The script starts when the control center first opens and gets onOpen()/onClose()
++// as the tab is shown and left.
++class PluginTab : public Tab {
++public:
++  PluginTab(std::string entryId, const ControlCenterServices& services);
++  ~PluginTab() override;
++
++  std::unique_ptr<Flex> create() override;
++  void setActive(bool active) override;
++  void onClose() override;
++
++private:
++  void doLayout(Renderer& renderer, float contentWidth, float bodyHeight) override;
++  void doUpdate(Renderer& renderer) override;
++  void startScript();
++  void call(const char* function);
++
++  std::string m_entryId; // "author/plugin:entry"
++  scripting::ScriptApiContext* m_scriptApi = nullptr;
++  HttpClient* m_httpClient = nullptr;
++  ClipboardService* m_clipboard = nullptr;
++  std::shared_ptr<scripting::ScriptRuntime> m_runtime;
++  scripting::ScriptRuntime::SubscriberId m_subscription = 0;
++  ui::UiTreeReconciler m_reconciler;
++  std::optional<ui::UiTreeNode> m_tree;
++  Flex* m_root = nullptr;
++  InputArea* m_focus = nullptr;
++  bool m_active = false;
++  std::shared_ptr<bool> m_alive = std::make_shared<bool>(true);
++};

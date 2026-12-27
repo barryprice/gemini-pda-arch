@@ -1,6 +1,6 @@
 --!nonstrict
 -- Follows the modem for the icon and the panel, and does what the panel asks. It publishes "modem":
---   { view = "hidden" | "off" | "used" | "starting" | "silent" | "flight" | "on" | "idle" | "pin" | "puk" | "no-sim" | "failed",
+--   { view = "hidden" | "off" | "used" | "starting" | "silent" | "flight" | "on" | "idle" | "pin" | "puk" | "no-sim" | "failed" | "crashed" | "stopped",
 --     on, canSwitch, busy, signal, operator, technology, roaming, searching, tries, power, once, keepsAwake, error }
 -- Two things are switched: a systemd service is the modem's power, and ModemManager its radio. Off
 -- means flight mode, since a modem may start only once after each start of the device. It is shown as
@@ -33,9 +33,14 @@ local wanted = nil -- true or false while a switch is under way
 local asked = nil -- what ModemManager was asked for last: "low", "on" or "enable"
 local answered = false -- and whether it has said yes
 local powering = false -- while systemctl runs
+local stopping = false
+local wasPowered = false
+local seen = false -- whether ModemManager reported the modem since its power came on
+local crash = nil -- "crashed" or "stopped" once the modem went off without being asked to
 local unlockingUntil = 0
 local startedMs = nil
 local failure = nil
+local shown = nil -- whether the network was on when that was last shown
 local reading, again = false, false
 
 local function readConf()
@@ -80,8 +85,10 @@ local function publish()
   out.once = conf.USED ~= nil
   out.power = powered()
   if not out.power then
-    out.view = if conf.USED and noctalia.fileExists(conf.USED) then "used" else "off"
-    out.canSwitch = out.view == "off"
+    local used = conf.USED ~= nil and noctalia.fileExists(conf.USED)
+    out.view = crash or if used then "used" else "off"
+    out.needsRestart = used
+    out.canSwitch = not used
     if wanted == true then
       out.view, out.on = "starting", true
     end
@@ -205,13 +212,34 @@ local function outdated()
     )
 end
 
+-- The switch may be a tile or a key, with no room for a reason. The panel says it itself, and a
+-- notification would cover it.
+local function crashed(how)
+  crash, wasPowered, wanted, failure = how, false, nil, nil
+  noctalia.log(`the modem went off by itself: {how}`)
+  if not noctalia.state.get("panel-open") then
+    noctalia.notifyError(noctalia.tr("title"), noctalia.tr("state." .. how))
+  end
+end
+
 -- What a new state means for a switch that is under way.
 local function settle()
+  if powered() and not stopping then
+    wasPowered = true
+    seen = seen or modem ~= nil
+  end
   if not powered() then
     modem, startedMs = nil, nil
-    if not powering then
+    if not powering and wasPowered then
+      -- It started, and nobody asked it to stop: the modem failed.
+      crashed(if seen then "stopped" else "crashed")
+    elseif not powering then
       if wanted == true and failure == nil then
-        failure = "start"
+        if conf.USED and noctalia.fileExists(conf.USED) then
+          crashed("crashed")
+        else
+          failure = "start"
+        end
       end
       wanted = nil
     end
@@ -257,6 +285,22 @@ local function settle()
   end
 end
 
+-- A short word on the screen, as Noctalia shows for Wi-Fi and Bluetooth.
+local function show()
+  local modem = noctalia.state.get("modem")
+  if modem.busy or modem.on == shown then
+    return
+  end
+  if shown ~= nil and crash == nil then
+    noctalia.osd.show(
+      if modem.on then "cell-signal-5" else "cell-signal-off",
+      noctalia.tr(if modem.on then "osd.on" else "osd.off"),
+      { inactive = not modem.on }
+    )
+  end
+  shown = modem.on
+end
+
 refresh = function()
   if reading then
     again = true
@@ -270,6 +314,7 @@ refresh = function()
       failure = nil
     end
     publish()
+    show()
     -- While something is awaited, look once more when the patience is over.
     local due = if not powered()
       then 0
@@ -306,9 +351,12 @@ end
 
 local function setPower(on)
   local verb = if on then "start" else "stop"
-  powering = true
+  powering, stopping, wasPowered = true, not on, false
+  if on then
+    seen, crash = false, nil
+  end
   noctalia.runAsync({ "systemctl", "--no-ask-password", verb, conf.UNIT }, function(result)
-    powering = false
+    powering, stopping = false, false
     finished(result)
   end, 60000)
 end
@@ -350,6 +398,22 @@ noctalia.state.watch("request", function(request)
     end
   end
 end)
+
+-- The key with the plane on it (Fn+F): noctalia msg plugin gemini/mobile:modem all toggle
+function onIpc(event)
+  local modem = noctalia.state.get("modem")
+  if event ~= "toggle" or conf == nil or wanted ~= nil then
+    return
+  elseif not modem.canSwitch then
+    -- It says why nothing happens.
+    noctalia.osd.show("cell-signal-off", noctalia.tr("state." .. modem.view), { inactive = true })
+    return
+  end
+  if not modem.on then
+    noctalia.osd.show("cell-signal-1", noctalia.tr("osd.starting"))
+  end
+  switch(not modem.on)
+end
 
 function onResume()
   if conf then

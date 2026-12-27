@@ -1,15 +1,15 @@
 --!nonstrict
--- The panel behind the icon: the switch, what the modem says, the SIM's PIN when it asks for one, and
--- the modem's power while its radio is off. A switch that could do nothing is greyed out.
+-- The control centre's Mobile tab: the switch, what the modem says, the SIM's PIN when it asks for one,
+-- and the modem's power while its radio is off. A switch that could do nothing is greyed out.
 
 local look = require("./look.luau")
 
 local CAN_POWER_OFF = { flight = true, idle = true, pin = true, puk = true, silent = true, failed = true, ["no-sim"] = true }
-local HAS_HINT = { on = true, used = true, puk = true }
+local HAS_HINT = { on = true, used = true, puk = true, crashed = true, stopped = true }
 local KNOWN_ERRORS = { pin = true, start = true, ["still-on"] = true, ["still-off"] = true }
 
--- The width inside the card: without it a text is first measured narrower, and leaves a gap.
-local TEXT_WIDTH = 284
+-- As Noctalia draws its own cards.
+local BORDER = if noctalia.getSetting("shell.card_borders") == false then nil else "outline_variant"
 
 local pin = ""
 local entries = 0
@@ -26,9 +26,12 @@ local function text(key, subst)
     text = if subst then noctalia.tr(key, subst) else noctalia.tr(key),
     fontSize = 12,
     color = "on_surface_variant",
-    maxWidth = TEXT_WIDTH,
     maxLines = 4,
   })
+end
+
+local function card(children)
+  return ui.column({ gap = 8, padding = 12, radius = 12, fill = "surface_container", border = BORDER }, children)
 end
 
 local function sendPin()
@@ -46,7 +49,7 @@ local function render()
     return
   end
   local view = modem.view
-  local card = {
+  local rows = {
     ui.row({ key = "head", align = "center", gap = 8, minHeight = 32 }, {
       ui.label({ text = noctalia.tr("title"), fontWeight = "bold", flexGrow = 1 }),
       ui.toggle({
@@ -66,7 +69,7 @@ local function render()
 
   if view == "pin" and not modem.busy then
     table.insert(
-      card,
+      rows,
       ui.row({ key = "pin", align = "center", gap = 8 }, {
         ui.input({
           key = "pin-" .. entries,
@@ -83,33 +86,33 @@ local function render()
       })
     )
     if modem.tries then
-      table.insert(card, text("pin.tries", { count = modem.tries }))
+      table.insert(rows, text("pin.tries", { count = modem.tries }))
     end
   end
 
   if HAS_HINT[view] then
-    table.insert(card, text("hint." .. view))
+    local again = if (view == "crashed" or view == "stopped") and modem.needsRestart then ".restart" else ""
+    table.insert(rows, text("hint." .. view .. again))
   end
   if modem.error then
     local known = KNOWN_ERRORS[modem.error]
     table.insert(
-      card,
+      rows,
       ui.label({
         key = "error",
         text = if known then noctalia.tr("error." .. modem.error) else noctalia.tr("error.other", { reason = modem.error }),
         fontSize = 12,
         color = "error",
-        maxWidth = TEXT_WIDTH,
         maxLines = 4,
       })
     )
   end
   if modem.power and modem.keepsAwake then
-    table.insert(card, text("awake"))
+    table.insert(rows, text("awake"))
   end
   if (CAN_POWER_OFF[view] or modem.error == "still-on") and not modem.busy then
     table.insert(
-      card,
+      rows,
       ui.button({
         key = "power",
         text = noctalia.tr("power-off"),
@@ -121,17 +124,22 @@ local function render()
       })
     )
     if modem.once then
-      table.insert(card, text("once"))
+      table.insert(rows, text("once"))
     end
   end
 
-  panel.render(ui.column({ gap = 8, padding = 12, radius = 12, fill = "surface_container" }, card))
+  panel.render(ui.scroll({ flexGrow = 1, gap = 12 }, { card(rows) }))
 end
 
 function onOpen()
   pin = ""
   entries += 1
+  noctalia.state.set("panel-open", true)
   render()
+end
+
+function onClose()
+  noctalia.state.set("panel-open", false)
 end
 
 noctalia.state.watch("modem", render)

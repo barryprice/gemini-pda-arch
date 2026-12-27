@@ -12,3 +12,25 @@ scale = 1.6
 
 [plugins]
 enabled = ["gemini/gnss", "gemini/mobile"]
+
+# The Home tab's tiles, with the mobile network after Bluetooth. Without a modem its tile is left out.
+[[control_center.shortcuts]]
+type = "wifi"
+
+[[control_center.shortcuts]]
+type = "bluetooth"
+
+[[control_center.shortcuts]]
+type = "gemini/mobile:toggle"
+
+[[control_center.shortcuts]]
+type = "gemini/gnss:toggle"
+
+[[control_center.shortcuts]]
+type = "caffeine"
+
+[[control_center.shortcuts]]
+type = "nightlight"
+
+[[control_center.shortcuts]]
+type = "notification"

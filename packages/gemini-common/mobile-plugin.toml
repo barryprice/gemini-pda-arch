@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: MIT
-# The mobile network in the bar: signal strength, and a panel to switch it on and off and to enter
-# the SIM's PIN. It shows only where /usr/share/gemini/modem.conf names the service that powers a
-# built-in modem (the modem's package has that file); elsewhere it hides and runs nothing.
+# The mobile network: signal strength in the bar, a tile, and the control centre's Mobile tab, to switch
+# it on and off and to enter the SIM's PIN. It shows only where /usr/share/gemini/modem.conf names the
+# service that powers a built-in modem (the modem's package has that file); elsewhere it runs nothing.
 id = "gemini/mobile"
 name = "Mobile network"
-version = "1.0.0"
-# A panel as tall as its content needs level 42.
-plugin_api = 42
+version = "1.1.0"
+# Callbacks around a sleep need level 48.
+plugin_api = 48
 author = "gemini"
 license = "MIT"
 dependencies = ["modemmanager", "dbus"]
@@ -22,6 +22,14 @@ entry = "service.luau"
 id = "indicator"
 entry = "indicator.luau"
 
+  [widget.actions]
+  left = "panel-toggle control-center mobile"
+
+[[shortcut]]
+id = "toggle"
+entry = "toggle.luau"
+
+# Drawn in the control centre: noctalia's gemini-mobile-tab.patch gives it a tab there.
 [[panel]]
 id = "panel"
 entry = "panel.luau"

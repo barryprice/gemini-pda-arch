@@ -7,7 +7,7 @@
   "state.used": "再起動するまでオフ",
   "state.starting": "起動中…",
   "state.silent": "モデムが応答しません",
-  "state.flight": "機内モード",
+  "state.flight": "オフ",
   "state.searching": "検索中…",
   "state.registered": "接続済み",
   "state.pin": "SIMカードのPINが必要です",
@@ -27,6 +27,16 @@
   "error.start": "モデムを起動できませんでした。",
   "error.other": "失敗しました：{reason}",
   "state.idle": "未接続",
-  "error.still-on": "機内モードにできませんでした。モデムの電波はまだオンです。",
-  "error.still-off": "モデムの電波をオンにできませんでした。"
+  "error.still-on": "モデムの電波をオフにできませんでした。",
+  "error.still-off": "モデムの電波をオンにできませんでした。",
+  "state.crashed": "モデムを起動できませんでした",
+  "state.stopped": "モデムが停止しました",
+  "hint.crashed": "もう一度オンにしてみてください。",
+  "hint.stopped": "もう一度オンにしてみてください。",
+  "hint.crashed.restart": "設定ではなく、モデムかそのソフトウェアの問題です。モデムは端末の起動ごとに1回だけ起動できます。もう一度試すには、端末を再起動してください。",
+  "hint.stopped.restart": "モデムは端末の起動ごとに1回だけ起動できます。モバイル通信をもう一度使うには、端末を再起動してください。",
+  "tile.mobile": "モバイル",
+  "osd.on": "モバイルオン",
+  "osd.off": "モバイルオフ",
+  "osd.starting": "モバイル起動中…"
 }

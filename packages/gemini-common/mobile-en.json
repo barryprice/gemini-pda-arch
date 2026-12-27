@@ -7,7 +7,7 @@
   "state.used": "Off until the next restart",
   "state.starting": "Turning on…",
   "state.silent": "The modem doesn't answer",
-  "state.flight": "Off (flight mode)",
+  "state.flight": "Off",
   "state.searching": "Searching…",
   "state.registered": "Connected",
   "state.pin": "The SIM card needs its PIN",
@@ -27,6 +27,16 @@
   "error.start": "The modem did not start.",
   "error.other": "It didn't work: {reason}",
   "state.idle": "Not connected",
-  "error.still-on": "Flight mode didn't work: the modem's radio is still on.",
-  "error.still-off": "The modem's radio did not come on."
+  "error.still-on": "The modem's radio did not go off.",
+  "error.still-off": "The modem's radio did not come on.",
+  "state.crashed": "The modem failed to start",
+  "state.stopped": "The modem stopped working",
+  "hint.crashed": "Switch it on to try again.",
+  "hint.stopped": "Switch it on to try again.",
+  "hint.crashed.restart": "This is a fault of the modem or its software, not of your settings. It can start only once each time the device starts: restart the device to try again.",
+  "hint.stopped.restart": "It can start only once each time the device starts: restart the device to use the mobile network again.",
+  "tile.mobile": "Mobile",
+  "osd.on": "Mobile On",
+  "osd.off": "Mobile Off",
+  "osd.starting": "Turning Mobile On…"
 }

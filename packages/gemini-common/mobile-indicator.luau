@@ -1,5 +1,6 @@
 --!nonstrict
--- The bar icon: signal bars, or a struck-out one while the mobile network is off. A click opens the panel.
+-- The bar icon: signal bars, or a struck-out one while the mobile network is off. A click opens the
+-- control centre's Mobile tab (plugin.toml).
 
 local look = require("./look.luau")
 
@@ -20,10 +21,6 @@ function render(modem)
     table.insert(rows, { noctalia.tr("signal"), detail })
   end
   barWidget.setTooltip(rows)
-end
-
-function onClick()
-  noctalia.togglePanel("gemini/mobile:panel")
 end
 
 render(noctalia.state.get("modem"))
