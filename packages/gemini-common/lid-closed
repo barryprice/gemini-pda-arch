@@ -1,0 +1,8 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# Run by Umbriel when the lid closes, after it switched the screen off: keys with a light go dark as
+# well, which cpus-dark does on such a device (KEYS_LIGHT in device.conf). Opening the lid runs
+# "cpus-dark on".
+KEYS_LIGHT=
+. /usr/share/gemini/device.conf
+[ -z "$KEYS_LIGHT" ] || sudo -n /usr/lib/gemini/cpus-dark off

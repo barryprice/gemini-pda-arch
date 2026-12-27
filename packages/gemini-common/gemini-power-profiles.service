@@ -2,7 +2,7 @@
 # The desktop's power profiles (power-profiles.c). Started over D-Bus by its first client,
 # Noctalia at the session's start.
 [Unit]
-Description=Gemini power profiles
+Description=Power profiles
 
 [Service]
 Type=dbus

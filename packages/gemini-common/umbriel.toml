@@ -56,6 +56,8 @@ radius = 3
 # Launcher and shell: Ctrl+Alt with the thumb on Space, or the side key alone.
 "Ctrl+Alt+Space" = { action = "spawn noctalia msg panel-toggle launcher", repeat = false }
 "XF86Send" = { action = "spawn noctalia msg panel-toggle launcher", repeat = false }
+# The Cosmo's side key, the silver one, has another code.
+"XF86Launch1" = { action = "spawn noctalia msg panel-toggle launcher", repeat = false }
 "Ctrl+Alt+A" = { action = "spawn noctalia msg panel-toggle control-center", repeat = false }
 "Ctrl+Alt+N" = { action = "spawn noctalia msg panel-toggle control-center network", repeat = false }
 "Ctrl+Alt+B" = { action = "spawn noctalia msg panel-toggle control-center bluetooth", repeat = false }
@@ -98,7 +100,8 @@ radius = 3
 "Ctrl+Alt+V" = { action = "window-toggle-floating", repeat = false }
 
 # Fn plus a letter, as printed on the keys: Q W E media, T mute, C V volume, B N
-# brightness, R Print, F the mobile network (Umbriel matches the Fn modifier as Mod5).
+# brightness, R Print, F the mobile network (Umbriel matches the Fn modifier as Mod5). A and D have
+# pictures too: the open windows and all apps.
 "Mod5+XF86AudioPlay" = { action = "spawn noctalia msg media toggle", allow_when_locked = true, repeat = false }
 "Mod5+XF86AudioPrev" = { action = "spawn noctalia msg media previous", allow_when_locked = true }
 "Mod5+XF86AudioNext" = { action = "spawn noctalia msg media next", allow_when_locked = true }
@@ -108,6 +111,11 @@ radius = 3
 "Mod5+XF86MonBrightnessDown" = { action = "spawn noctalia msg brightness-down", allow_when_locked = true }
 "Mod5+XF86MonBrightnessUp" = { action = "spawn noctalia msg brightness-up", allow_when_locked = true }
 "Mod5+XF86UWB" = { action = "spawn noctalia msg plugin gemini/mobile:modem all toggle", repeat = false }
+# With Shift as well, the light of the Cosmo's keys, as in Gemian. The Gemini's keys have none.
+"Mod5+Shift+XF86KbdBrightnessDown" = "spawn noctalia msg keyboard-backlight-down"
+"Mod5+Shift+XF86KbdBrightnessUp" = "spawn noctalia msg keyboard-backlight-up"
+"Mod5+XF86TaskPane" = { action = "overview-toggle", repeat = false }
+"Mod5+XF86TopMenu" = { action = "spawn noctalia msg panel-toggle launcher", repeat = false }
 "Mod5+Print" = { action = "spawn noctalia msg screenshot-region", repeat = false }
 
 # Closing the lid powers the panel's pipeline off, not just its backlight (2026-11-24). The
@@ -115,9 +123,9 @@ radius = 3
 # Umbriel kept scanning out behind a dark panel until Noctalia's 10 min screen-off. Umbriel
 # runs these on each lid change and once at startup.
 [events]
-lid_close = "umbriel msg dpms-off"
+lid_close = "umbriel msg dpms-off; /usr/lib/gemini/lid-closed"
 # Opening the lid isn't input, so Noctalia's idle resume doesn't run: bring back the CPUs
-# cpus-dark took offline here too.
+# cpus-dark took offline here too, and the light of the keys.
 lid_open = "umbriel msg dpms-on; sudo -n /usr/lib/gemini/cpus-dark on"
 
 [layout.scrolling]

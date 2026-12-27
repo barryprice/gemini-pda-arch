@@ -1,0 +1,20 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# gemini-summary: Switch the camera's light on or off, as a torch
+# gemini-usage: gemini torch switch [on|off]
+# Installed as /usr/lib/gemini/cmd/torch-switch. Without a word it changes over; the app list has it as
+# Torch. The driver's highest level is Planet's own limit for a torch. logind lets the person at the
+# device do it, without a password.
+set -eu
+led=white:flash
+file=/sys/class/leds/$led/brightness
+[ -r "$file" ] || { echo 'gemini torch switch: the light is not there' >&2; exit 1; }
+case ${1:-} in
+on) level=1 ;;
+off) level=0 ;;
+'') if [ "$(cat "$file")" = 0 ]; then level=1; else level=0; fi ;;
+*) echo 'usage: gemini torch switch [on|off]' >&2; exit 2 ;;
+esac
+[ "$level" = 0 ] || level=$(cat "/sys/class/leds/$led/max_brightness")
+exec busctl call org.freedesktop.login1 /org/freedesktop/login1/session/auto \
+    org.freedesktop.login1.Session SetBrightness ssu leds "$led" "$level"

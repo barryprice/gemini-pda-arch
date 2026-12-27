@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: MIT
+# Time and battery on the cover display. Not switched on by the package until it has been tried on a
+# Cosmo: sudo systemctl enable --now cosmo-cover
+[Unit]
+Description=Time and battery on the cover display
+ConditionPathExists=/dev/ttyS1
+
+[Service]
+ExecStart=/usr/lib/gemini/cover-display
+Restart=on-failure
+RestartSec=30
+RestartMaxDelaySec=30min
+RestartSteps=6
+ProtectHome=yes
+ProtectSystem=strict
+PrivateNetwork=yes
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

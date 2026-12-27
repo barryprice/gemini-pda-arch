@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Torch
+Name[ja]=ライト
+Comment=Switch the camera's light on or off
+Comment[ja]=カメラのライトをつける・消す
+Keywords=flashlight;light;lamp;懐中電灯;
+Exec=gemini torch switch
+Icon=flashlight
+Terminal=false
+Categories=Utility;

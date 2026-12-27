@@ -1,6 +1,49 @@
 #!/bin/sh
 # SPDX-License-Identifier: MIT
-# On the Gemini this takes CPUs offline while the screen is off, for an idle state that needs CPU0
-# alone. The Cosmo has no driver for such a state, so there is nothing to do here.
+# What goes dark with the screen besides it: on the Cosmo, the light of the keys. On the Gemini, where
+# the name is from, it takes CPUs offline, for an idle state that the Cosmo has no driver for.
+# Run by Noctalia's cpus-dark idle behavior (idle-timeout) and by lid-closed, through sudo.
+#   off: wait, up to 10 s, for the screen to be off, then record the light and switch it off
+#   on:  bring back the light that was on
+# The record also tells idle-timeout that the screen is off (it wakes it before it changes a timeout).
 # usage: cpus-dark off|on
-exit 0
+set -u
+. /usr/share/gemini/device.conf
+light=/sys/class/leds/$KEYS_LIGHT/brightness
+state=/run/gemini/cpus-dark
+mkdir -p "${state%/*}"
+exec 9>"$state.lock"
+flock 9
+
+# The bootloader's picture was card0, so the screen can be card1.
+dark() {
+    for dpms in /sys/class/drm/card*-DSI-1/dpms; do
+        [ "$(cat "$dpms" 2>/dev/null)" != Off ] || return 0
+    done
+    return 1
+}
+
+bring_back() {
+    [ -r "$state" ] || return 0
+    level=$(cat "$state")
+    [ "${level:-0}" = 0 ] || echo "$level" 2>/dev/null >"$light"
+    rm -f "$state"
+}
+
+case "${1:-}" in
+off)
+    [ ! -e "$state" ] || exit 0
+    tries=0
+    until dark; do
+        tries=$((tries + 1))
+        [ "$tries" -le 20 ] || exit 0
+        sleep 0.5
+    done
+    cat "$light" 2>/dev/null >"$state"
+    [ ! -e "$light" ] || echo 0 2>/dev/null >"$light"
+    # Woken meanwhile: give it back.
+    dark || bring_back
+    ;;
+on) bring_back ;;
+*) echo "usage: cpus-dark off|on" >&2; exit 2 ;;
+esac

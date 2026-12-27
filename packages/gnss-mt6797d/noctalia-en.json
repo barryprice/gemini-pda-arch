@@ -1,0 +1,7 @@
+{
+  "on": "GPS on",
+  "off": "GPS off",
+  "no-start": "Could not start the GPS",
+  "no-stop": "Could not stop the GPS",
+  "switching": "GPS: switching"
+}

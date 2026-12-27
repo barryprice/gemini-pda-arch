@@ -11,7 +11,7 @@ license = "MIT"
 dependencies = []
 tags = ["gps", "location"]
 icon = "map-pin"
-description = "Switch the Gemini PDA's GPS receiver on and off."
+description = "Switch the GPS receiver on and off."
 
 [[shortcut]]
 id = "toggle"

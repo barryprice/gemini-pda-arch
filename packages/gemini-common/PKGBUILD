@@ -4,7 +4,7 @@
 # device.conf. Paths, units and the gemini command have the Gemini's name on both.
 pkgname=gemini-common
 pkgver=100
-pkgrel=3
+pkgrel=4
 pkgdesc='Gemini PDA and Cosmo Communicator setup: first boot, Umbriel and Noctalia session, power, desktop defaults'
 arch=('aarch64')
 url='https://github.com/ixoo/gemini-pda-arch'
@@ -50,7 +50,7 @@ source=(user-realtime.conf gemini-modules.service module-aliases gemini-audio.se
         logind.conf journald.conf vconsole.conf sudoers gemini-session@.service
         gemini-session-fallback@.service session-fallback modprobe-drm.conf umbriel.toml noctalia.toml
         firstboot gemini-firstboot.service umbriel-session first-login sleep.conf geoclue.conf
-        gemini-hw@.service hw-radio.conf gemini idle-timeout battery-guard battery-guard.conf
+        gemini-hw@.service hw-radio.conf gemini idle-timeout lid-closed battery-guard battery-guard.conf
         gemini-battery-guard.service upower.conf dma-heap.rules mpv.conf
         noctalia-power.toml noctalia-mobile.toml sudoers-cpus-dark lid-unplug lid-unplug.rules charger-changed
         charger-changed.rules power-profiles.c gemini-power-profiles.service power-profiles.dbus-service
@@ -62,7 +62,7 @@ source=(user-realtime.conf gemini-modules.service module-aliases gemini-audio.se
         gemini-cache-warm.hook mobile-plugin.toml mobile-service.luau mobile-indicator.luau
         mobile-look.luau mobile-panel.luau mobile-toggle.luau
         mobile-en.json mobile-ja.json)
-sha256sums=(SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP
+sha256sums=(SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP
             SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP
             SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP
             SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP)
@@ -135,7 +135,7 @@ package() {
     # through useradd -m at first boot.
     install -Dm644 noctalia.toml "$pkgdir/etc/skel/.config/noctalia/00-gemini.toml"
     install -Dm755 -t "$pkgdir/usr/lib/gemini" umbriel-session first-login session-fallback \
-        idle-timeout
+        idle-timeout lid-closed
     # The gemini command, and its commands in /usr/lib/gemini/cmd, which other packages add to
     # (the boot package's boot-write).
     install -Dm755 gemini "$pkgdir/usr/bin/gemini"

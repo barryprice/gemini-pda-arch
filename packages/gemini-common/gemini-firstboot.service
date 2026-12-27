@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 [Unit]
-Description=Gemini first start's questions
+Description=The first start's questions
 After=systemd-user-sessions.service gemini-modules.service gemini-display.service gemini-hw@gpu.service gemini-hw@touch.service
 Before=getty@tty1.service
 ConditionPathExists=!/var/lib/gemini/firstboot-done

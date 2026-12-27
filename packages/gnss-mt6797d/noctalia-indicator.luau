@@ -29,7 +29,7 @@ local function toggle(render)
   noctalia.runAsync({ "systemctl", "--no-ask-password", verb, UNIT }, function(result)
     busy = false
     if result.exitCode ~= 0 then
-      noctalia.notify("GPS", `Could not {verb} the GPS: {result.stderr or ""}`)
+      noctalia.notify("GPS", `{noctalia.tr("no-" .. verb)}: {result.stderr or ""}`)
     end
     refresh(render)
   end)
@@ -37,7 +37,7 @@ end
 
 local function render()
   barWidget.setGlyph(if isOn() then "map-pin" else "map-pin-off")
-  barWidget.setTooltip(if busy then "GPS: switching" elseif isOn() then "GPS on" else "GPS off")
+  barWidget.setTooltip(noctalia.tr(if busy then "switching" elseif isOn() then "on" else "off"))
 end
 
 function update()

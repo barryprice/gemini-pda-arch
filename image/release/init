@@ -93,10 +93,10 @@ read -r -t 0.001 -n 1 _ </dev/tty1 && held=1
 start=
 if [ "$count" -eq 0 ]; then
     status card=none
-    say 'No card with a Gemini system was found.'
+    say "No card with this $device's system was found."
 elif [ "$count" -ne 1 ]; then
     status "card=refused count=$count"
-    say 'More than one Gemini system was found. Leave only one card in.'
+    say 'More than one card with this system was found. Leave only one in.'
 elif [ "$mode" != 0 ]; then
     status "card=refused boot-mode=${mode:-unknown}"
     say 'This is not a normal start. Unplug the charger, power off and start again with the same keys.'

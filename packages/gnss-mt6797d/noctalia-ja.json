@@ -1,0 +1,7 @@
+{
+  "on": "GPS オン",
+  "off": "GPS オフ",
+  "no-start": "GPS を開始できませんでした",
+  "no-stop": "GPS を停止できませんでした",
+  "switching": "GPS を切り替え中"
+}

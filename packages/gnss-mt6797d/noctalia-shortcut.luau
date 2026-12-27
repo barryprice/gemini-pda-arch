@@ -28,14 +28,14 @@ local function toggle(render)
   noctalia.runAsync({ "systemctl", "--no-ask-password", verb, UNIT }, function(result)
     busy = false
     if result.exitCode ~= 0 then
-      noctalia.notify("GPS", `Could not {verb} the GPS: {result.stderr or ""}`)
+      noctalia.notify("GPS", `{noctalia.tr("no-" .. verb)}: {result.stderr or ""}`)
     end
     refresh(render)
   end)
 end
 
 local function render()
-  shortcut.setLabel(if isOn() then "GPS on" else "GPS off")
+  shortcut.setLabel(noctalia.tr(if isOn() then "on" else "off"))
   shortcut.setIcon("map-pin", "map-pin-off")
   shortcut.setActive(isOn())
   shortcut.setEnabled(not busy)

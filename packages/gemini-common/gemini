@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: MIT
-# The Gemini's own commands, for people and for agents: gemini GROUP VERB [ARGUMENTS].
+# This project's own commands, for people and for agents: gemini GROUP VERB [ARGUMENTS].
 # usage: gemini [help [--json]]       every command, as text or as JSON
 #        gemini GROUP                 the commands of one group
 #        gemini GROUP VERB [ARGS]     run one
@@ -42,7 +42,7 @@ list() {
 case ${1-help} in
 help | --help | -h)
 	case ${2-} in
-	'') echo 'The Gemini commands. With --json, the same as data.'; list '' ;;
+	'') echo 'This device'"'"'s own commands. With --json, the same as data.'; list '' ;;
 	--json) list '' --json ;;
 	*) echo 'usage: gemini help [--json]' >&2; exit 2 ;;
 	esac

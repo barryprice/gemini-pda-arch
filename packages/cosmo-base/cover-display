@@ -1,0 +1,140 @@
+#!/usr/bin/python3 -I
+# SPDX-License-Identifier: MIT
+"""Time and battery on the Cosmo's cover display, while the lid is closed.
+
+The display has a controller of its own on a serial port. Each message is "X!X!", then the whole
+length, a command and a number, 32 bits each with the highest byte first, then the data. This sends
+only the commands named below, and never resets the controller or touches its firmware. It answers
+when the controller asks, and otherwise sleeps: the lid wakes it, and while that is closed a look at
+the battery each minute."""
+import fcntl
+import glob
+import os
+import select
+import struct
+import sys
+import termios
+import time
+
+PORT = sys.argv[1] if len(sys.argv) > 1 else "/dev/ttyS1"
+MAGIC = b"X!X!"
+GET_TIME, TIME, COVER_STATUS, GET_BATTERY, BATTERY, COVER_STATE = 7, 8, 16, 41, 42, 121
+CLOSED, OPEN = 0, 1
+BATTERY_DIR = "/sys/class/power_supply/battery/"
+EVIOCGSW = 0x8008451b          # the switches of an input device, 8 bytes
+EVENT = struct.Struct("qqHHi")
+
+
+def open_port(path):
+    port = os.open(path, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
+    mode = termios.tcgetattr(port)
+    mode[0] = mode[1] = mode[3] = 0
+    mode[2] = termios.CS8 | termios.CLOCAL | termios.CREAD
+    mode[4] = mode[5] = termios.B115200
+    termios.tcsetattr(port, termios.TCSANOW, mode)
+    return port
+
+
+def open_lid():
+    for path in glob.glob("/sys/class/input/event*/device/capabilities/sw"):
+        with open(path) as file:
+            if int(file.read().split()[-1], 16) & 1:
+                return os.open("/dev/input/" + path.split("/")[4], os.O_RDONLY | os.O_NONBLOCK)
+    return None
+
+
+def lid_closed(lid):
+    return bool(fcntl.ioctl(lid, EVIOCGSW, bytes(8))[0] & 1)
+
+
+def read(name):
+    try:
+        with open(BATTERY_DIR + name) as file:
+            return file.read().strip()
+    except OSError:
+        return ""
+
+
+def battery():
+    level = read("capacity")
+    return (int(level) if level.isdigit() else 0) | (128 if read("status") in ("Charging", "Full") else 0)
+
+
+class Display:
+    def __init__(self, port):
+        self.port, self.held, self.shown = port, b"", None
+
+    def send(self, command, data):
+        frame = MAGIC + struct.pack(">III", 16 + len(data), command, 1) + data
+        while frame:
+            try:
+                frame = frame[os.write(self.port, frame):]
+            except BlockingIOError:
+                select.select([], [self.port], [], 1)
+
+    def time(self):
+        now = time.localtime()
+        self.send(TIME, struct.pack(">6Ii", now.tm_mday, now.tm_mon - 1, now.tm_year, now.tm_hour, now.tm_min,
+                                    now.tm_sec, now.tm_gmtoff * 1000))
+
+    def battery(self, always=True):
+        now = battery()
+        if always or now != self.shown:
+            self.shown = now
+            self.send(BATTERY, struct.pack(">H", now))
+
+    def lid(self, closed):
+        self.send(COVER_STATUS, struct.pack(">H", CLOSED if closed else OPEN))
+        if closed:
+            self.send(COVER_STATE, struct.pack(">III", 1, 0, 1))
+            self.time()
+            self.battery()
+
+    def answer(self):
+        try:
+            got = os.read(self.port, 4096)
+        except BlockingIOError:
+            return
+        if not got:
+            sys.exit("the display's port is gone")
+        self.held += got
+        while (start := self.held.find(MAGIC)) >= 0:
+            self.held = self.held[start:]
+            if len(self.held) < 16:
+                return
+            length, command, _ = struct.unpack(">III", self.held[4:16])
+            if not 16 <= length <= 4096:
+                self.held = self.held[4:]
+                continue
+            if len(self.held) < length:
+                return
+            self.held = self.held[length:]
+            if command == GET_TIME:
+                self.time()
+            elif command == GET_BATTERY:
+                self.battery()
+        self.held = self.held[-3:]
+
+
+def main():
+    lid = open_lid()
+    if lid is None:
+        sys.exit("there is no lid switch")
+    display = Display(open_port(PORT))
+    closed = lid_closed(lid)
+    display.lid(closed)
+    while True:
+        ready, _, _ = select.select([display.port, lid], [], [], 60 if closed else None)
+        if display.port in ready:
+            display.answer()
+        if lid in ready:
+            os.read(lid, 64 * EVENT.size)
+            if (now := lid_closed(lid)) != closed:
+                closed = now
+                display.lid(closed)
+        if not ready:
+            display.battery(always=False)
+
+
+if __name__ == "__main__":
+    main()
