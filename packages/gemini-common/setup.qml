@@ -19,6 +19,10 @@ Rectangle {
     property string error: ""
     property string busy: ""            // the step that is running, which Continue waits for
     property string layout: "us"
+    readonly property var layoutRow: layouts.find(l => l.code === layout) ?? layouts[0]
+    readonly property bool twoAlphabets: layoutRow.groups.length === 2
+    readonly property var keys: JSON.parse(setup.signs(layout))
+    property int pressed: 0             // the kernel's number of the key that is down, to light it up
     property var place: null            // the chosen row of setup.cities
     property string user: ""
     property bool keysDone: false
@@ -26,7 +30,7 @@ Rectangle {
 
     readonly property var pages: [
         { icon: "", title: "Welcome", text: "Arch Linux on your " + setup.device + "." },
-        { icon: "", title: "Keyboard", text: "Choose the layout printed on your keys, then try it." },
+        { icon: "", title: "Keyboard", text: "Choose the one whose picture looks like your keys." },
         { icon: "", title: "Where you are", text: "This sets the clock, and the Wi-Fi rules of your country. If your city isn't listed, take the nearest one in your country." },
         { icon: "", title: "About you", text: "The password protects changes to your system. The desktop starts without asking for it." },
         { icon: "", title: "All set", text: "Join your Wi-Fi from the bar once the desktop is up. Ctrl+Alt+I shows every shortcut." }
@@ -51,6 +55,8 @@ Rectangle {
     // The package keys are made while the pages are read; the desktop waits for them.
     function finish() { if (finishing && keysDone && busy === "") { busy = "finish"; setup.apply("finish", user) } }
 
+    function choose(code) { layout = code; setup.apply("keyboard", code); tryKeys.clear() }
+
     function settle() {
         if (page === 0 || page === 4) onward.forceActiveFocus()
         if (page === 1) tryKeys.forceActiveFocus()
@@ -58,7 +64,12 @@ Rectangle {
         if (page === 3) name.forceActiveFocus()
     }
     onPageChanged: settle()
-    Component.onCompleted: settle()
+    Component.onCompleted: {
+        // What Gemian used is chosen already; it is only a tap to change it.
+        const before = layouts.find(l => l.before)
+        if (before && before.code !== layout) choose(before.code)
+        settle()
+    }
 
     Connections {
         target: setup
@@ -121,11 +132,35 @@ Rectangle {
         }
         contentItem: RowLayout {
             spacing: 12
-            Text { text: choice.icon_; font.family: "noctalia-tabler"; font.pixelSize: 20; color: root.accent }
+            Text { text: choice.icon_; visible: text !== ""; font.family: "noctalia-tabler"; font.pixelSize: 20; color: root.accent }
             Text { text: choice.text; color: root.ink; font.pixelSize: 16; elide: Text.ElideRight; Layout.fillWidth: true }
             Text { text: choice.note; color: root.dim; font.pixelSize: 14 }
         }
         onClicked: root.error = ""
+    }
+    component Sign: Text { color: root.ink; font.pixelSize: 15 }
+    // A key as it is printed: what it types alone or its capital letter, the sign with Shift above it,
+    // the one with Fn below it in blue, and the other alphabet on the right.
+    component KeyCap: Rectangle {
+        id: cap
+        property int code: 0
+        property var groups: []
+        readonly property var first: groups[0] ?? ["", "", ""]
+        readonly property var second: groups[1] ?? ["", "", ""]
+        readonly property bool letter: first[1] !== "" && first[0].toUpperCase() === first[1]
+        readonly property bool other: second[0] !== "" && second[0] !== first[0]
+        width: 49; height: 54; radius: 6
+        color: root.pressed === code ? "#3b5679" : "#0f1115"
+        border.color: root.pressed === code ? root.accent : root.line
+        Sign { x: 7; y: cap.letter ? 5 : 17; text: cap.letter ? cap.first[1] : cap.first[0]; font.pixelSize: 16 }
+        Sign { x: 7; y: 1; visible: !cap.letter; text: cap.first[1]; font.pixelSize: 13 }
+        Sign { x: 7; y: 35; text: cap.first[2]; color: root.accent; font.pixelSize: 13 }
+        Sign { anchors { right: parent.right; rightMargin: 6 } y: 17; visible: cap.other; text: cap.second[0].toUpperCase(); color: "#e3c58a" }
+        Sign {
+            anchors { right: parent.right; rightMargin: 6 } y: 1; color: "#e3c58a"; font.pixelSize: 12
+            visible: cap.other && cap.second[1] !== cap.first[1] && cap.second[1].toUpperCase() !== cap.second[0].toUpperCase()
+            text: cap.second[1]
+        }
     }
     component Choices: ListView {
         Layout.fillWidth: true; Layout.fillHeight: true
@@ -141,10 +176,21 @@ Rectangle {
         ColumnLayout {
             anchors { fill: parent; margins: 28 }
             spacing: 10
-            Text { text: root.pages[root.page].icon; font.family: "noctalia-tabler"; font.pixelSize: 40; color: root.accent }
-            Text { text: root.pages[root.page].title; font.pixelSize: 28; font.bold: true; color: root.ink; Layout.topMargin: 8 }
+            Text { text: root.pages[root.page].icon; font.family: "noctalia-tabler"; font.pixelSize: 40; color: root.accent; visible: root.page !== 1 }
+            Text { text: root.pages[root.page].title; font.pixelSize: 28; font.bold: true; color: root.ink; Layout.topMargin: root.page === 1 ? 0 : 8 }
             Text { text: root.pages[root.page].text; font.pixelSize: 16; lineHeight: 1.35; color: root.dim; wrapMode: Text.WordWrap; Layout.fillWidth: true }
-            Item { Layout.fillHeight: true }
+            Choices {
+                id: layoutList
+                visible: root.page === 1
+                Layout.topMargin: 4; Layout.bottomMargin: 6
+                model: root.layouts
+                delegate: Choice {
+                    required property var modelData
+                    text: modelData.name; note: modelData.before ? "as in Gemian" : ""; chosen: root.layout === modelData.code
+                    onClicked: { root.choose(modelData.code); tryKeys.forceActiveFocus() }
+                }
+            }
+            Item { Layout.fillHeight: true; visible: root.page !== 1 }
             Row {
                 spacing: 7
                 Repeater {
@@ -178,17 +224,39 @@ Rectangle {
             }
 
             ColumnLayout {
-                spacing: 12
-                Choices {
-                    id: layoutList
-                    model: root.layouts
-                    delegate: Choice {
-                        required property var modelData
-                        icon_: ""; text: modelData.name; chosen: root.layout === modelData.code
-                        onClicked: { root.layout = modelData.code; setup.apply("keyboard", modelData.code); tryKeys.clear(); tryKeys.forceActiveFocus() }
+                spacing: 10
+                Column {
+                    Layout.fillWidth: true
+                    spacing: 5
+                    Repeater {
+                        model: root.keys
+                        Row {
+                            id: keyRow
+                            required property var modelData
+                            required property int index
+                            // The rows start where they do on the keyboard; the comma is beside the space bar.
+                            x: [0, 14, 26, 42, 316][index]
+                            spacing: 5
+                            Repeater {
+                                model: keyRow.modelData
+                                KeyCap { required property var modelData; code: modelData.code; groups: modelData.groups }
+                            }
+                        }
                     }
                 }
-                Field { id: tryKeys; placeholderText: "Try your keys here" }
+                Text {
+                    Layout.fillWidth: true; Layout.fillHeight: true; wrapMode: Text.WordWrap; color: root.dim; font.pixelSize: 15; lineHeight: 1.2
+                    verticalAlignment: Text.AlignVCenter
+                    text: (root.twoAlphabets ? "It starts with " + root.layoutRow.groups[0] + ". Both Shift keys together change to " + root.layoutRow.groups[1] + " and back. " : "")
+                        + "On each key, Shift types the sign at the top and Fn the blue one."
+                }
+                Field {
+                    id: tryKeys
+                    placeholderText: "Try your keys here"
+                    // Wayland's numbers are the kernel's plus 8.
+                    Keys.onPressed: event => { root.pressed = event.nativeScanCode - 8; event.accepted = false }
+                    Keys.onReleased: event => { root.pressed = 0; event.accepted = false }
+                }
             }
 
             ColumnLayout {
@@ -225,6 +293,11 @@ Rectangle {
             ColumnLayout {
                 spacing: 8
                 Item { Layout.fillHeight: true }
+                Text {
+                    // Such keys start with letters that a user name can't have.
+                    visible: root.twoAlphabets && root.layoutRow.groups[1] === "English"
+                    text: "Both Shift keys together change to English letters."; color: root.ink; font.pixelSize: 15; Layout.bottomMargin: 10
+                }
                 Text { text: "User name"; color: root.dim; font.pixelSize: 15 }
                 Field { id: name; goesOn: false; maximumLength: 32; onAccepted: secret.forceActiveFocus() }
                 Text { text: "Password"; color: root.dim; font.pixelSize: 15; Layout.topMargin: 10 }

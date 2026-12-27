@@ -1,43 +1,52 @@
 # SPDX-License-Identifier: 0BSD
-# libcamera 0.7.2, from Arch's recipe (packaging/packages/libcamera), cut to what the Gemini's
-# camera needs, with mt6797.patch: the simple pipeline takes the mt6797-seninf driver, and the
-# processor's image conversion takes MediaTek's 10-bit packing, and the sensor has its measured
-# black level, lens shading, colour matrix and neutral white balance. qutebrowser reaches the camera
-# through its V4L2 shim (packages/gemini-common/qutebrowser). It has its own name so that a system
-# update does not put Arch's back.
-pkgname=libcamera-mt6797
-pkgver=0.7.2
-pkgrel=7
-_commit=191e202178f02430b5942397c70d215cdd2056fa
-pkgdesc='Camera support library, with the Gemini PDA camera'
+# libcamera 0.8.0, from Arch's recipe (packaging/packages/libcamera), cut to what the cameras of
+# the Gemini PDA and the Cosmo Communicator need: one build for both.
+# cosmo.patch: the Cosmo's two sensors, autofocus for the rear one, faster statistics; each patch
+# with its author. It and the Cosmo's .yaml files come from userspace/libcamera in
+# cosmo-communicator-mainline; change them there.
+# gemini.patch, on top: the simple pipeline takes the mt6797-seninf driver, the processor's image
+# conversion takes MediaTek's 10-bit packing, and the sensor has its measured black level, lens
+# shading, colour matrix and neutral white balance, and the exposure control it was measured with.
+# Whether the graphics chip or the processor converts the images is in configuration.yaml, which
+# gemini-base and cosmo-base bring. qutebrowser reaches the camera through the V4L2 shim
+# (packages/gemini-common/qutebrowser). It has its own name so that a system update does not put
+# Arch's back.
+pkgname=libcamera-gemini
+pkgver=0.8.0
+pkgrel=1
+_commit=df8e348d64b4932a0676256ed24f0da3ee9438bc
+pkgdesc='Camera support library, with the cameras of the Gemini PDA and Cosmo Communicator'
 arch=('aarch64')
 url='https://libcamera.org/'
 license=('LGPL-2.1-or-later AND GPL-2.0-or-later')
-depends=('glibc' 'gnutls' 'libelf' 'libevent' 'libjpeg-turbo' 'libtiff' 'libunwind' 'libyaml' 'sdl2'
-         'systemd-libs')
+depends=('glibc' 'gcc-libs' 'gnutls' 'libdrm' 'libelf' 'libevent' 'libglvnd' 'libtiff' 'libunwind' 'libyaml' 'mesa' 'systemd-libs')
 makedepends=('git' 'meson' 'pkgconf' 'python-jinja' 'python-ply' 'python-yaml')
 provides=("libcamera=$pkgver" 'libcamera.so' 'libcamera-base.so' "libcamera-ipa=$pkgver" "libcamera-tools=$pkgver")
 conflicts=('libcamera' 'libcamera-ipa' 'libcamera-tools')
+replaces=('libcamera-mt6797')
 # Stripping would break the signature of the image processing module.
 options=('!strip' '!debug')
-source=("git+https://git.libcamera.org/libcamera/libcamera.git#commit=$_commit" mt6797.patch)
-sha256sums=(SKIP SKIP)
+source=("git+https://github.com/libcamera-org/libcamera.git#commit=$_commit"
+        cosmo.patch gemini.patch gc5035.yaml s5k2x7.yaml 60-camera.rules)
+sha256sums=(SKIP SKIP SKIP SKIP SKIP SKIP)
 
 prepare() {
-    patch -d libcamera -p1 <mt6797.patch
+    patch -d libcamera -p1 <cosmo.patch
+    patch -d libcamera -p1 <gemini.patch
     echo "$pkgver" >libcamera/.tarball-version
 }
 
-# The GPU converter does not know this packing, and with it libcamera offers raw frames only.
 # werror: GCC 16 has a false array-bounds warning.
 build() {
-    arch-meson libcamera build -D pipelines=simple -D ipas=simple -D softisp-gpu=disabled \
-        -D v4l2=enabled -D cam=enabled -D gstreamer=disabled -D qcam=disabled -D pycamera=disabled \
-        -D documentation=disabled -D tracing=disabled -D test=false -D lc-compliance=disabled \
-        -D werror=false
+    arch-meson libcamera build -D pipelines=simple -D ipas=softisp -D softisp-gpu=enabled \
+        -D v4l2=enabled -D cam=enabled -D cam-output-kms=enabled -D cam-output-sdl2=disabled \
+        -D gstreamer=disabled -D qcam=disabled -D pycamera=disabled -D documentation=disabled \
+        -D tracing=disabled -D test=false -D lc-compliance=disabled -D werror=false
     meson compile -C build
 }
 
 package() {
     meson install -C build --destdir "$pkgdir"
+    install -Dm644 -t "$pkgdir/usr/share/libcamera/ipa/softisp" gc5035.yaml s5k2x7.yaml
+    install -Dm644 -t "$pkgdir/usr/lib/udev/rules.d" 60-camera.rules
 }

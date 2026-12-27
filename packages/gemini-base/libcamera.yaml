@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: CC0-1.0
+# libcamera settings for the Gemini PDA. cpu: libcamera's graphics chip path does not know this
+# camera's 10-bit packing, and with it applications get raw frames only.
+%YAML 1.1
+---
+version: 1
+configuration:
+  software_isp:
+    mode: cpu
+...

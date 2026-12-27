@@ -14,6 +14,11 @@ so update everything together.
 - **In this repository** the shared files and the public keys moved from `packages/gemini-base` to
   `packages/gemini-common`. Its scripts read the device's name, charger and radios from `device.conf`, in
   `gemini-base` and `cosmo-base`.
+- **The camera package** is now `libcamera-gemini`, one build of libcamera 0.8.0 for both devices. It replaces
+  `libcamera-mt6797`. The Gemini's camera keeps its colours and exposure settings; its pictures are still
+  converted by the processor, as `/usr/share/libcamera/configuration.yaml` says.
+- **`layouts.tsv`** in `/usr/share/gemini/xkb` has two more columns for a layout with two alphabets, and names
+  it after the language that is not English. The codes are the same.
 - Publish `gemini-common` and both `-base` packages in the same release.
 
 ## The `gemini` command: gemini-base 96 and gemini-boot 7.3.8-7

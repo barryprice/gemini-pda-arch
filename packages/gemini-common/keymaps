@@ -10,12 +10,29 @@ layouts=$1 xkb=$2 ckbcomp=$3 pkgdir=$4 work=$5
 # two-group layouts (ru, gr, cz...) whole, which a layout(variant) selection does not.
 # Backspace erases backward; Shift+Backspace, as Gemian has it, and now Fn+Backspace
 # (the owner, 2026-11-08), where Gemian put XF86Tools, give Delete.
+# Some lines have F86AudioNext and F86AudioPlay, which are no keys: next track and play did nothing.
+sed -i 's/\([^X[:alnum:]_]\)F86\(Audio[A-Z]\)/\1XF86\2/g' "$layouts"
 install -Dm644 "$layouts" "$pkgdir/usr/share/xkeyboard-config-2/symbols/planet_vndr/$xkb"
 dir=$pkgdir/usr/share/gemini/xkb
 install -dm755 "$dir"
-awk '/^xkb_symbols "/ { v = $2; gsub(/"/, "", v) }
-     /name\[Group1\]/ && v != "" { n = $0; sub(/^[^"]*"/, "", n); sub(/".*$/, "", n); print v "\t" n; v = "" }' \
-    "$layouts" >"$dir/layouts.tsv"
+# One line a layout: its code, its name, and for one with two alphabets the name of each, in the
+# order of the groups. The file names a layout after its first group, which is English for the
+# Russian, Greek, Arabic and Japanese keys of one device: here it has the other language's name.
+awk 'function plain(n) { sub(/^[A-Za-z]+ /, "", n); sub(/ROI/, "Ireland", n); return n }
+     function out() {
+         if (v == "" || g[1] == "") return
+         n = g[1]
+         if (g[2] != "") {
+             n = g[1] == "English" ? g[2] : g[1]
+             sub(/ \(.*\)$/, "", n)
+         }
+         print v "\t" n (g[2] == "" ? "" : "\t" g[1] "\t" g[2])
+     }
+     /^xkb_symbols "/ { out(); v = $2; gsub(/"/, "", v); g[1] = g[2] = "" }
+     match($0, /name\[Group[12]\]/) { i = substr($0, RSTART + 10, 1); n = $0; sub(/^[^"]*"/, "", n); sub(/".*$/, "", n); g[i] = plain(n) }
+     END { out() }' "$layouts" >"$dir/layouts.tsv"
+twice=$(cut -f 2 "$dir/layouts.tsv" | sort | uniq -d)
+[ -s "$dir/layouts.tsv" ] && [ -z "$twice" ] || { echo "keymaps: two layouts have the same name: $twice" >&2; exit 1; }
 while IFS="$(printf '\t')" read -r layout _; do
     printf '%s\n' 'xkb_keymap {' \
         '	xkb_keycodes { include "evdev+aliases(qwerty)" };' \

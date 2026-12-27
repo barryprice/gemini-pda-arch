@@ -1,5 +1,5 @@
 diff --git a/include/libcamera/internal/bayer_format.h b/include/libcamera/internal/bayer_format.h
-index 5c14bb5..a8fa3c1 100644
+index 5c14bb5f..a8fa3c13 100644
 --- a/include/libcamera/internal/bayer_format.h
 +++ b/include/libcamera/internal/bayer_format.h
 @@ -34,6 +34,7 @@ public:
@@ -11,28 +11,29 @@ index 5c14bb5..a8fa3c1 100644
  		PISP2 = 4,
  	};
 diff --git a/include/libcamera/internal/software_isp/debayer_params.h b/include/libcamera/internal/software_isp/debayer_params.h
-index 6772b43..47f5bcf 100644
+index 300c3f2d..b2ce50a4 100644
 --- a/include/libcamera/internal/software_isp/debayer_params.h
 +++ b/include/libcamera/internal/software_isp/debayer_params.h
-@@ -23,8 +23,16 @@ struct DebayerParams {
+@@ -24,8 +24,17 @@ struct DebayerParams {
  						 0.0, 0.0, 1.0 } };
- 	RGB<float> blackLevel = RGB<float>({ 0.0, 0.0, 0.0 });
+ 	RGB<double> blackLevel = RGB<double>({ 0.0, 0.0, 0.0 });
  	float gamma = 1.0;
 +	/* Darkens levels around and below this one, 0 to leave them. */
 +	float toe = 0.0;
  	float contrastExp = 1.0;
- 	RGB<float> gains = RGB<float>({ 1.0, 1.0, 1.0 });
+ 	RGB<double> gains = RGB<double>({ 1.0, 1.0, 1.0 });
 +	/*
-+	 * Lens shading: gain 1 + a * u + b * u^2 for each channel, with u the
-+	 * squared distance from the centre, 1 at the left and right edges.
++	 * Lens shading for input in the MTISP packing, which the CPU corrects:
++	 * gain 1 + a * u + b * u^2 for each channel, with u the squared distance
++	 * from the centre, 1 at the left and right edges. lscLut is for the GPU.
 +	 */
 +	RGB<float> shadingA = RGB<float>({ 0.0, 0.0, 0.0 });
 +	RGB<float> shadingB = RGB<float>({ 0.0, 0.0, 0.0 });
- };
  
- } /* namespace libcamera */
+ 	/**
+ 	 * To prevent OpenGL alignment issues, the number of bytes in each row
 diff --git a/include/linux/drm_fourcc.h b/include/linux/drm_fourcc.h
-index 8e2a6ab..2621169 100644
+index 8e2a6aba..26211693 100644
 --- a/include/linux/drm_fourcc.h
 +++ b/include/linux/drm_fourcc.h
 @@ -841,6 +841,11 @@ extern "C" {
@@ -48,7 +49,7 @@ index 8e2a6ab..2621169 100644
   * Tiled, NV12MT, grouped in 64 (pixels) x 32 (lines) -sized macroblocks
   *
 diff --git a/include/linux/videodev2.h b/include/linux/videodev2.h
-index 8bccad8..890187e 100644
+index 8bccad84..890187e4 100644
 --- a/include/linux/videodev2.h
 +++ b/include/linux/videodev2.h
 @@ -672,6 +672,10 @@ struct v4l2_pix_format {
@@ -63,10 +64,10 @@ index 8bccad8..890187e 100644
  #define V4L2_PIX_FMT_SGBRG8  v4l2_fourcc('G', 'B', 'R', 'G') /*  8  GBGB.. RGRG.. */
  #define V4L2_PIX_FMT_SGRBG8  v4l2_fourcc('G', 'R', 'B', 'G') /*  8  GRGR.. BGBG.. */
 diff --git a/src/ipa/libipa/camera_sensor_helper.cpp b/src/ipa/libipa/camera_sensor_helper.cpp
-index 9457d62..0999b3d 100644
+index a3da63a8..fdd156e2 100644
 --- a/src/ipa/libipa/camera_sensor_helper.cpp
 +++ b/src/ipa/libipa/camera_sensor_helper.cpp
-@@ -542,6 +542,19 @@ public:
+@@ -557,6 +557,19 @@ public:
  };
  REGISTER_CAMERA_SENSOR_HELPER("imx214", CameraSensorHelperImx214)
  
@@ -86,36 +87,39 @@ index 9457d62..0999b3d 100644
  class CameraSensorHelperImx219 : public CameraSensorHelper
  {
  public:
-diff --git a/src/ipa/simple/algorithms/adjust.cpp b/src/ipa/simple/algorithms/adjust.cpp
-index 8bf39c4..bb3c65e 100644
---- a/src/ipa/simple/algorithms/adjust.cpp
-+++ b/src/ipa/simple/algorithms/adjust.cpp
-@@ -24,10 +24,13 @@ constexpr float kDefaultSaturation = 1.0f;
+diff --git a/src/ipa/softisp/algorithms/adjust.cpp b/src/ipa/softisp/algorithms/adjust.cpp
+index ef2b1687..df73d722 100644
+--- a/src/ipa/softisp/algorithms/adjust.cpp
++++ b/src/ipa/softisp/algorithms/adjust.cpp
+@@ -28,6 +28,9 @@ LOG_DEFINE_CATEGORY(IPASoftIspAdjust)
  
- LOG_DEFINE_CATEGORY(IPASoftAdjust)
- 
--int Adjust::init(IPAContext &context, [[maybe_unused]] const ValueNode &tuningData)
-+int Adjust::init(IPAContext &context, const ValueNode &tuningData)
+ int Adjust::init(IPAContext &context, const ValueNode &tuningData)
  {
 +	defaultGamma_ = tuningData["gamma"].get<float>(kDefaultGamma);
 +	toe_ = tuningData["toe"].get<float>(0);
 +
+ 	/*
+ 	 * Optional per-sensor defaults, e.g. in <sensor>.yaml:
+ 	 *   - Adjust:
+@@ -43,7 +46,7 @@ int Adjust::init(IPAContext &context, const ValueNode &tuningData)
+ 		defaultSaturation_ = std::clamp(*defaultSaturation_, 0.0f, 2.0f);
+ 
  	context.ctrlMap[&controls::Gamma] =
 -		ControlInfo(0.1f, 10.0f, kDefaultGamma);
 +		ControlInfo(0.1f, 10.0f, defaultGamma_);
  	context.ctrlMap[&controls::Contrast] =
- 		ControlInfo(0.0f, 2.0f, kDefaultContrast);
+ 		ControlInfo(0.0f, 2.0f, defaultContrast_.value_or(kDefaultContrast));
  	if (context.ccmEnabled)
-@@ -39,7 +42,7 @@ int Adjust::init(IPAContext &context, [[maybe_unused]] const ValueNode &tuningDa
+@@ -55,7 +58,7 @@ int Adjust::init(IPAContext &context, const ValueNode &tuningData)
  int Adjust::configure(IPAContext &context,
  		      [[maybe_unused]] const IPAConfigInfo &configInfo)
  {
 -	context.activeState.knobs.gamma = kDefaultGamma;
 +	context.activeState.knobs.gamma = defaultGamma_;
- 	context.activeState.knobs.contrast = std::optional<float>();
- 	context.activeState.knobs.saturation = std::optional<float>();
+ 	context.activeState.knobs.contrast = defaultContrast_;
+ 	context.activeState.knobs.saturation = defaultSaturation_;
  
-@@ -107,6 +110,7 @@ void Adjust::prepare(IPAContext &context,
+@@ -123,6 +126,7 @@ void Adjust::prepare(IPAContext &context,
  	}
  
  	params->gamma = 1.0 / context.activeState.knobs.gamma;
@@ -123,11 +127,11 @@ index 8bf39c4..bb3c65e 100644
  	const float contrast = context.activeState.knobs.contrast.value_or(kDefaultContrast);
  	params->contrastExp = tan(std::clamp(contrast * M_PI_4, 0.0, M_PI_2 - 0.00001));
  }
-diff --git a/src/ipa/simple/algorithms/adjust.h b/src/ipa/simple/algorithms/adjust.h
-index 49c1f26..0b91342 100644
---- a/src/ipa/simple/algorithms/adjust.h
-+++ b/src/ipa/simple/algorithms/adjust.h
-@@ -42,6 +42,9 @@ public:
+diff --git a/src/ipa/softisp/algorithms/adjust.h b/src/ipa/softisp/algorithms/adjust.h
+index 7025892d..cb75e479 100644
+--- a/src/ipa/softisp/algorithms/adjust.h
++++ b/src/ipa/softisp/algorithms/adjust.h
+@@ -44,6 +44,9 @@ public:
  		     ControlList &metadata) override;
  
  private:
@@ -135,88 +139,196 @@ index 49c1f26..0b91342 100644
 +	float toe_ = 0;
 +
  	void applySaturation(Matrix<float, 3, 3> &ccm, float saturation);
+ 
+ 	/* Optional defaults from the tuning file ("contrast", "saturation") */
+diff --git a/src/ipa/softisp/algorithms/agc.cpp b/src/ipa/softisp/algorithms/agc.cpp
+index ea234bc2..c137ae12 100644
+--- a/src/ipa/softisp/algorithms/agc.cpp
++++ b/src/ipa/softisp/algorithms/agc.cpp
+@@ -7,6 +7,9 @@
+ 
+ #include "agc.h"
+ 
++#include <algorithm>
++#include <cmath>
++
+ #include <libcamera/base/log.h>
+ 
+ #include <libipa/histogram.h>
+@@ -45,10 +48,18 @@ private:
+ 	const Histogram &yHist_;
  };
  
-diff --git a/src/ipa/simple/algorithms/agc.cpp b/src/ipa/simple/algorithms/agc.cpp
-index a13a755..b8b69d7 100644
---- a/src/ipa/simple/algorithms/agc.cpp
-+++ b/src/ipa/simple/algorithms/agc.cpp
-@@ -62,15 +62,23 @@ static constexpr float kExpProportionalGain = 0.04;
- static constexpr float kExpMaxStep = 0.15;
++/* For processSteps(), as in libcamera 0.7.2. */
++constexpr unsigned int kExposureBinsCount = 5;
++constexpr float kExposureSatisfactory = 0.2;
++constexpr float kExpProportionalGain = 0.04;
++constexpr float kExpMaxStep = 0.15;
++
+ } /* namespace */
  
- Agc::Agc()
-+	: target_(kExposureOptimal)
+ int Agc::init(IPAContext &context, const ValueNode &tuningData)
  {
++	target_ = tuningData["exposureTarget"].get<float>();
++
+ 	return agc_.init(tuningData, context.camHelper.get(), {
+ 		.sensorInfo = context.sensorInfo,
+ 		.sensorControls = context.sensorControls,
+@@ -77,13 +88,100 @@ void Agc::prepare(IPAContext &context, [[maybe_unused]] const uint32_t frame,
+ 	agc_.prepare(context.activeState.agc, frameContext.agc);
  }
  
-+int Agc::init([[maybe_unused]] IPAContext &context, const ValueNode &tuningData)
++/*
++ * The exposure control of libcamera 0.7.2, for sensors tuned with it: small
++ * steps in exposure, then gain, until the mean of the histogram in five classes
++ * is at the target.
++ */
++void Agc::processSteps(IPAContext &context, IPAFrameContext &frameContext,
++		       const SwIspStats *stats)
 +{
-+	target_ = tuningData["exposureTarget"].get<float>(kExposureOptimal);
++	const auto &session = context.configuration.agc;
++	const auto &histogram = stats->yHistogram;
++	const unsigned int blackLevelHistIdx =
++		context.activeState.blc.level / (256 / SwIspStats::kYHistogramSize);
++	const unsigned int histogramSize =
++		SwIspStats::kYHistogramSize - blackLevelHistIdx;
++	const unsigned int valsPerBin = histogramSize / kExposureBinsCount;
++	const unsigned int valsPerBinMod =
++		histogramSize / (histogramSize % kExposureBinsCount + 1);
++	unsigned int denom = 0;
++	unsigned int num = 0;
 +
-+	return 0;
++	if (!valsPerBin)
++		return;
++
++	for (unsigned int i = 0; i < histogramSize; i++) {
++		unsigned int idx = (i - (i / valsPerBinMod)) / valsPerBin;
++
++		denom += histogram[blackLevelHistIdx + i];
++		num += histogram[blackLevelHistIdx + i] * (idx + 1);
++	}
++
++	const float msv = denom ? static_cast<float>(num) / denom : 0;
++	const float error = *target_ - msv;
++	const int32_t exposureMin =
++		std::max<int32_t>(std::lround(session.minExposureTime / session.lineDuration), 1);
++	const int32_t exposureMax = std::lround(session.maxExposureTime / session.lineDuration);
++	const double gainStep = context.camHelper
++			      ? (session.maxAnalogueGain - session.minAnalogueGain) / 100.0
++			      : 1.0;
++	const double gainLow = context.camHelper
++			     ? std::max(session.minAnalogueGain, 1.0)
++			     : session.defAnalogueGain;
++	int32_t exposure = frameContext.sensor.exposure;
++	double gain = frameContext.sensor.gain;
++
++	if (std::abs(error) > kExposureSatisfactory) {
++		const float factor = 1.0f + std::clamp(error * kExpProportionalGain,
++						       -kExpMaxStep, kExpMaxStep);
++
++		if (factor > 1.0f) {
++			/* Too dark: more exposure first, then gain. */
++			if (exposure < exposureMax)
++				exposure = std::max(static_cast<int32_t>(exposure * factor),
++						    exposure + 1);
++			else
++				gain = std::max(gain * factor, gain + gainStep);
++		} else {
++			/* Too bright: less gain first, then exposure. */
++			if (gain > gainLow)
++				gain = std::min(gain * factor, gain - gainStep);
++			else
++				exposure = std::min(static_cast<int32_t>(exposure * factor),
++						    exposure - 1);
++		}
++
++		exposure = std::clamp(exposure, exposureMin, exposureMax);
++		gain = std::clamp(gain, session.minAnalogueGain, session.maxAnalogueGain);
++	}
++
++	LOG(IPASoftIspExposure, Debug)
++		<< "exposureMSV " << msv << " error " << error
++		<< " exp " << exposure << " gain " << gain;
++
++	/* For this frame's sensor controls and the next frames. */
++	if (frameContext.agc.autoExposureEnabled) {
++		context.activeState.agc.automatic.exposure = exposure;
++		frameContext.agc.exposure = exposure;
++	}
++	if (frameContext.agc.autoGainEnabled) {
++		context.activeState.agc.automatic.gain = gain;
++		frameContext.agc.gain = gain;
++	}
 +}
 +
- void Agc::updateExposure(IPAContext &context, IPAFrameContext &frameContext, double exposureMSV)
+ void Agc::process(IPAContext &context,
+ 		  [[maybe_unused]] const uint32_t frame,
+ 		  IPAFrameContext &frameContext,
+ 		  const SwIspStats *stats,
+ 		  ControlList &metadata)
  {
- 	int32_t &exposure = frameContext.sensor.exposure;
- 	double &again = frameContext.sensor.gain;
+-	if (stats->valid) {
++	if (target_) {
++		agc_.process(context.configuration.agc, context.activeState.agc, frameContext.agc, {}, metadata);
++		if (stats->valid)
++			processSteps(context, frameContext, stats);
++	} else if (stats->valid) {
+ 		/* \todo The histogram should come already adjusted. */
+ 		auto histogram = stats->yHistogram;
  
--	double error = kExposureOptimal - exposureMSV;
-+	double error = target_ - exposureMSV;
+diff --git a/src/ipa/softisp/algorithms/agc.h b/src/ipa/softisp/algorithms/agc.h
+index 10484cb4..3b044ef8 100644
+--- a/src/ipa/softisp/algorithms/agc.h
++++ b/src/ipa/softisp/algorithms/agc.h
+@@ -7,6 +7,8 @@
  
- 	if (std::abs(error) <= kExposureSatisfactory)
- 		return;
-diff --git a/src/ipa/simple/algorithms/agc.h b/src/ipa/simple/algorithms/agc.h
-index 112d9f5..7d5c663 100644
---- a/src/ipa/simple/algorithms/agc.h
-+++ b/src/ipa/simple/algorithms/agc.h
-@@ -19,6 +19,7 @@ public:
- 	Agc();
- 	~Agc() = default;
+ #pragma once
  
-+	int init(IPAContext &context, const ValueNode &tuningData) override;
- 	void process(IPAContext &context, const uint32_t frame,
- 		     IPAFrameContext &frameContext,
- 		     const SwIspStats *stats,
-@@ -26,6 +27,8 @@ public:
++#include <optional>
++
+ #include <libipa/agc.h>
+ 
+ #include "algorithm.h"
+@@ -34,7 +36,13 @@ public:
+ 		     ControlList &metadata) override;
  
  private:
- 	void updateExposure(IPAContext &context, IPAFrameContext &frameContext, double exposureMSV);
++	void processSteps(IPAContext &context, IPAFrameContext &frameContext,
++			  const SwIspStats *stats);
 +
-+	float target_;
+ 	AgcAlgorithm agc_;
++
++	/* Steps towards this mean of five brightness classes, instead of agc_'s way. */
++	std::optional<float> target_;
  };
  
- } /* namespace ipa::soft::algorithms */
-diff --git a/src/ipa/simple/algorithms/awb.cpp b/src/ipa/simple/algorithms/awb.cpp
-index 05155c8..d206e6f 100644
---- a/src/ipa/simple/algorithms/awb.cpp
-+++ b/src/ipa/simple/algorithms/awb.cpp
-@@ -7,6 +7,7 @@
+ } /* namespace ipa::softisp::algorithms */
+diff --git a/src/ipa/softisp/algorithms/awb.cpp b/src/ipa/softisp/algorithms/awb.cpp
+index fb9bcb06..3f1cc8d2 100644
+--- a/src/ipa/softisp/algorithms/awb.cpp
++++ b/src/ipa/softisp/algorithms/awb.cpp
+@@ -7,6 +7,8 @@
  
  #include "awb.h"
  
++#include <algorithm>
 +#include <cmath>
- #include <numeric>
  #include <stdint.h>
  
-@@ -23,6 +24,14 @@ LOG_DEFINE_CATEGORY(IPASoftAwb)
- 
- namespace ipa::soft::algorithms {
- 
-+int Awb::init([[maybe_unused]] IPAContext &context, const ValueNode &tuningData)
-+{
-+	neutralR_ = tuningData["neutralRed"].get<float>(0);
-+	neutralB_ = tuningData["neutralBlue"].get<float>(0);
-+
-+	return 0;
-+}
-+
- int Awb::configure(IPAContext &context,
- 		   [[maybe_unused]] const IPAConfigInfo &configInfo)
+ #include <libcamera/base/log.h>
+@@ -75,6 +77,9 @@ private:
+  */
+ int Awb::init(IPAContext &context, const ValueNode &tuningData)
  {
-@@ -84,6 +93,18 @@ void Awb::process(IPAContext &context,
- 		sum.b() <= sum.g() / 4 ? 4.0f : static_cast<float>(sum.g()) / sum.b(),
- 	} };
++	neutralR_ = tuningData["neutralRed"].get<double>(0);
++	neutralB_ = tuningData["neutralBlue"].get<double>(0);
++
+ 	return awbAlgo_.init(tuningData, context.ctrlMap);
+ }
+ 
+@@ -147,6 +152,21 @@ SoftIspAwbStats Awb::calculateRgbMeans(IPAContext &context,
+ 				   static_cast<double>(sum.g()) / nPixels,
+ 				   static_cast<double>(sum.b()) / nPixels } };
  
 +	/*
 +	 * A picture's average is rarely grey: a face turns it blue. From the
@@ -224,57 +336,51 @@ index 05155c8..d206e6f 100644
 +	 * warm to cold: lamps and daylight differ little from green to magenta.
 +	 */
 +	if (neutralR_ > 0 && neutralB_ > 0) {
-+		const float warm = std::sqrt((gains.b() / neutralB_) / (gains.r() / neutralR_));
++		const double g = rgbMeans.g();
++		const double gainR = std::min(g / rgbMeans.r(), 4.0);
++		const double gainB = std::min(g / rgbMeans.b(), 4.0);
++		const double warm = std::sqrt((gainB / neutralB_) / (gainR / neutralR_));
 +
-+		gains.r() = neutralR_ / std::sqrt(warm);
-+		gains.b() = neutralB_ * std::sqrt(warm);
++		rgbMeans.r() = g / (neutralR_ / std::sqrt(warm));
++		rgbMeans.b() = g / (neutralB_ * std::sqrt(warm));
 +	}
 +
- 	RGB<double> rgbGains{ { 1 / gains.r(), 1 / gains.g(), 1 / gains.b() } };
- 	context.activeState.awb.temperatureK = estimateCCT(rgbGains);
- 	metadata.set(controls::ColourTemperature, context.activeState.awb.temperatureK);
-diff --git a/src/ipa/simple/algorithms/awb.h b/src/ipa/simple/algorithms/awb.h
-index ad993f3..5e28faa 100644
---- a/src/ipa/simple/algorithms/awb.h
-+++ b/src/ipa/simple/algorithms/awb.h
-@@ -19,6 +19,7 @@ public:
- 	Awb() = default;
- 	~Awb() = default;
+ 	return SoftIspAwbStats(rgbMeans);
+ }
  
-+	int init(IPAContext &context, const ValueNode &tuningData) override;
- 	int configure(IPAContext &context, const IPAConfigInfo &configInfo) override;
- 	void prepare(IPAContext &context,
- 		     const uint32_t frame,
-@@ -29,6 +30,11 @@ public:
- 		     IPAFrameContext &frameContext,
- 		     const SwIspStats *stats,
- 		     ControlList &metadata) override;
+diff --git a/src/ipa/softisp/algorithms/awb.h b/src/ipa/softisp/algorithms/awb.h
+index c92bdbfd..3ee2137d 100644
+--- a/src/ipa/softisp/algorithms/awb.h
++++ b/src/ipa/softisp/algorithms/awb.h
+@@ -57,6 +57,10 @@ private:
+ 	 * reasonable.
+ 	 */
+ 	AwbAlgorithm<UQ<2, 8>> awbAlgo_;
 +
-+private:
 +	/* Red and blue gains that make grey neutral in daylight; zero when not measured. */
-+	float neutralR_ = 0;
-+	float neutralB_ = 0;
++	double neutralR_ = 0;
++	double neutralB_ = 0;
  };
  
- } /* namespace ipa::soft::algorithms */
-diff --git a/src/ipa/simple/algorithms/lsc.cpp b/src/ipa/simple/algorithms/lsc.cpp
+ } /* namespace ipa::softisp::algorithms */
+diff --git a/src/ipa/softisp/algorithms/lens_shading.cpp b/src/ipa/softisp/algorithms/lens_shading.cpp
 new file mode 100644
-index 0000000..5e7fc2f
+index 00000000..6dc36169
 --- /dev/null
-+++ b/src/ipa/simple/algorithms/lsc.cpp
++++ b/src/ipa/softisp/algorithms/lens_shading.cpp
 @@ -0,0 +1,48 @@
 +/* SPDX-License-Identifier: LGPL-2.1-or-later */
 +/*
-+ * Lens shading correction, for input in the MTISP packing only
++ * Lens shading correction from two coefficients a channel, for input in the
++ * MTISP packing only. Lsc corrects it from tables, on the GPU.
 + */
 +
 +#include "algorithm.h"
-+
-+#include "simple/ipa_context.h"
++#include "ipa_context.h"
 +
 +namespace libcamera {
 +
-+namespace ipa::soft::algorithms {
++namespace ipa::softisp::algorithms {
 +
 +class LensShading : public Algorithm
 +{
@@ -308,24 +414,24 @@ index 0000000..5e7fc2f
 +
 +REGISTER_IPA_ALGORITHM(LensShading, "LensShading")
 +
-+} /* namespace ipa::soft::algorithms */
++} /* namespace ipa::softisp::algorithms */
 +
 +} /* namespace libcamera */
-diff --git a/src/ipa/simple/algorithms/meson.build b/src/ipa/simple/algorithms/meson.build
-index 73c6372..c9f6e55 100644
---- a/src/ipa/simple/algorithms/meson.build
-+++ b/src/ipa/simple/algorithms/meson.build
-@@ -6,4 +6,5 @@ soft_simple_ipa_algorithms = files([
-     'agc.cpp',
+diff --git a/src/ipa/softisp/algorithms/meson.build b/src/ipa/softisp/algorithms/meson.build
+index 7d107711..73de2825 100644
+--- a/src/ipa/softisp/algorithms/meson.build
++++ b/src/ipa/softisp/algorithms/meson.build
+@@ -8,4 +8,5 @@ softisp_ipa_algorithms = files([
      'blc.cpp',
      'ccm.cpp',
-+    'lsc.cpp',
+     'lsc.cpp',
++    'lens_shading.cpp',
  ])
-diff --git a/src/ipa/simple/data/hi556.yaml b/src/ipa/simple/data/hi556.yaml
+diff --git a/src/ipa/softisp/data/hi556.yaml b/src/ipa/softisp/data/hi556.yaml
 new file mode 100644
-index 0000000..d4c16aa
+index 00000000..d4c16aa5
 --- /dev/null
-+++ b/src/ipa/simple/data/hi556.yaml
++++ b/src/ipa/softisp/data/hi556.yaml
 @@ -0,0 +1,32 @@
 +# SPDX-License-Identifier: CC0-1.0
 +%YAML 1.1
@@ -359,10 +465,10 @@ index 0000000..d4c16aa
 +      # The default, 2.5, is half of full scale before gamma: faces came out white.
 +      exposureTarget: 1.5
 +...
-diff --git a/src/ipa/simple/data/meson.build b/src/ipa/simple/data/meson.build
-index 92795ee..8548339 100644
---- a/src/ipa/simple/data/meson.build
-+++ b/src/ipa/simple/data/meson.build
+diff --git a/src/ipa/softisp/data/meson.build b/src/ipa/softisp/data/meson.build
+index fd9aa0fa..23ff2763 100644
+--- a/src/ipa/softisp/data/meson.build
++++ b/src/ipa/softisp/data/meson.build
 @@ -1,6 +1,7 @@
  # SPDX-License-Identifier: CC0-1.0
  
@@ -372,7 +478,7 @@ index 92795ee..8548339 100644
  ])
  
 diff --git a/src/libcamera/bayer_format.cpp b/src/libcamera/bayer_format.cpp
-index 3dab91f..d34e661 100644
+index 3dab91fc..d34e6611 100644
 --- a/src/libcamera/bayer_format.cpp
 +++ b/src/libcamera/bayer_format.cpp
 @@ -59,6 +59,8 @@ namespace libcamera {
@@ -396,7 +502,7 @@ index 3dab91f..d34e661 100644
  		{ formats::SBGGR10_IPU3, V4L2PixelFormat(V4L2_PIX_FMT_IPU3_SBGGR10) } },
  	{ { BayerFormat::GBRG, 10, BayerFormat::Packing::IPU3 },
 diff --git a/src/libcamera/formats.cpp b/src/libcamera/formats.cpp
-index bfcdfc0..8c6c535 100644
+index bfcdfc08..8c6c5356 100644
 --- a/src/libcamera/formats.cpp
 +++ b/src/libcamera/formats.cpp
 @@ -909,6 +909,26 @@ const std::map<PixelFormat, PixelFormatInfo> pixelFormatInfo{
@@ -427,7 +533,7 @@ index bfcdfc0..8c6c535 100644
  		.name = "SGRBG10_IPU3",
  		.format = formats::SGRBG10_IPU3,
 diff --git a/src/libcamera/formats.yaml b/src/libcamera/formats.yaml
-index 2d54d39..7a9da59 100644
+index 2d54d391..7a9da597 100644
 --- a/src/libcamera/formats.yaml
 +++ b/src/libcamera/formats.yaml
 @@ -184,6 +184,13 @@ formats:
@@ -445,22 +551,22 @@ index 2d54d39..7a9da59 100644
        fourcc: DRM_FORMAT_SGRBG10
        mod: IPU3_FORMAT_MOD_PACKED
 diff --git a/src/libcamera/pipeline/simple/simple.cpp b/src/libcamera/pipeline/simple/simple.cpp
-index e26f438..018b132 100644
+index 05f8cc26..427fdf67 100644
 --- a/src/libcamera/pipeline/simple/simple.cpp
 +++ b/src/libcamera/pipeline/simple/simple.cpp
-@@ -261,6 +261,7 @@ static const SimplePipelineInfo supportedDevices[] = {
+@@ -263,6 +263,7 @@ static const SimplePipelineInfo supportedDevices[] = {
  	{ "intel-ipu6", {}, true },
  	{ "intel-ipu7", {}, true },
  	{ "j721e-csi2rx", {}, true },
 +	{ "mt6797-seninf", {}, true },
+ 	{ "mtk-camsv", {}, true },
  	{ "mtk-seninf", { { "mtk-mdp", 3 } }, false },
  	{ "mxc-isi", {}, false },
- 	{ "qcom-camss", {}, true },
 diff --git a/src/libcamera/software_isp/debayer.h b/src/libcamera/software_isp/debayer.h
-index 28f1b85..773042b 100644
+index e30a0527..420d5282 100644
 --- a/src/libcamera/software_isp/debayer.h
 +++ b/src/libcamera/software_isp/debayer.h
-@@ -62,6 +62,10 @@ public:
+@@ -63,6 +63,10 @@ public:
  	Signal<FrameBuffer *> outputBufferReady;
  
  	struct DebayerInputConfig {
@@ -472,7 +578,7 @@ index 28f1b85..773042b 100644
  		unsigned int bpp;
  		unsigned int stride;
 diff --git a/src/libcamera/software_isp/debayer_cpu.cpp b/src/libcamera/software_isp/debayer_cpu.cpp
-index 49382b4..70bf18c 100644
+index dd53cc17..20acd834 100644
 --- a/src/libcamera/software_isp/debayer_cpu.cpp
 +++ b/src/libcamera/software_isp/debayer_cpu.cpp
 @@ -12,6 +12,7 @@
@@ -483,7 +589,7 @@ index 49382b4..70bf18c 100644
  #include <stdlib.h>
  #include <sys/ioctl.h>
  #include <utility>
-@@ -48,6 +49,7 @@ private:
+@@ -49,6 +50,7 @@ private:
  	void setupInputMemcpy(const uint8_t *linePointers[]);
  	void shiftLinePointers(const uint8_t *linePointers[], const uint8_t *src);
  	void memcpyNextLine(const uint8_t *linePointers[]);
@@ -491,7 +597,7 @@ index 49382b4..70bf18c 100644
  	void process2(uint32_t frame, const uint8_t *src, uint8_t *dst);
  	void process4(uint32_t frame, const uint8_t *src, uint8_t *dst);
  
-@@ -63,6 +65,7 @@ private:
+@@ -64,6 +66,7 @@ private:
  	unsigned int lineBufferIndex_;
  	std::vector<uint8_t> lineBuffers_[kMaxLineBuffers];
  	bool enableInputMemcpy_;
@@ -499,7 +605,7 @@ index 49382b4..70bf18c 100644
  };
  
  /**
-@@ -450,12 +453,18 @@ int DebayerCpu::getInputConfig(PixelFormat inputFormat, DebayerInputConfig &conf
+@@ -476,12 +479,18 @@ int DebayerCpu::getInputConfig(PixelFormat inputFormat, DebayerInputConfig &conf
  	}
  
  	if (bayerFormat.bitDepth == 10 &&
@@ -519,7 +625,7 @@ index 49382b4..70bf18c 100644
  		return 0;
  	}
  
-@@ -596,8 +605,10 @@ int DebayerCpu::setDebayerFunctions(PixelFormat inputFormat,
+@@ -608,8 +617,10 @@ int DebayerCpu::setDebayerFunctions(PixelFormat inputFormat,
  		return 0;
  	}
  
@@ -531,7 +637,7 @@ index 49382b4..70bf18c 100644
  		switch (bayerFormat.order) {
  		case BayerFormat::BGGR:
  			SET_DEBAYER_METHODS(debayer10P_BGBG_BGR888, debayer10P_GRGR_BGR888)
-@@ -743,9 +754,14 @@ void DebayerCpuThread::configure(unsigned int yStart, unsigned int yEnd)
+@@ -759,9 +770,14 @@ void DebayerCpuThread::configure(unsigned int yStart, unsigned int yEnd)
  	lineBufferLength_ = debayer_->window_.width * inputConfig.bpp / 8 +
  			    2 * lineBufferPadding_;
  
@@ -547,8 +653,8 @@ index 49382b4..70bf18c 100644
  	}
  }
  
-@@ -787,6 +803,72 @@ DebayerCpu::strideAndFrameSize(const PixelFormat &outputFormat, const Size &size
- 	return std::make_tuple(stride, stride * size.height);
+@@ -797,6 +813,72 @@ DebayerCpu::strideAndFrameSize(const PixelFormat &outputFormat, const Size &size
+ 	return std::make_tuple(info.stride(size.width, 0, 8), info.frameSize(size, 8));
  }
  
 +/*
@@ -620,7 +726,7 @@ index 49382b4..70bf18c 100644
  void DebayerCpuThread::setupInputMemcpy(const uint8_t *linePointers[])
  {
  	const unsigned int patternHeight = debayer_->inputConfig_.patternSize.height;
-@@ -795,9 +877,13 @@ void DebayerCpuThread::setupInputMemcpy(const uint8_t *linePointers[])
+@@ -805,9 +887,13 @@ void DebayerCpuThread::setupInputMemcpy(const uint8_t *linePointers[])
  		return;
  
  	for (unsigned int i = 0; i < patternHeight; i++) {
@@ -637,7 +743,7 @@ index 49382b4..70bf18c 100644
  		linePointers[i + 1] = lineBuffers_[i].data() + lineBufferPadding_;
  	}
  
-@@ -823,9 +909,13 @@ void DebayerCpuThread::memcpyNextLine(const uint8_t *linePointers[])
+@@ -833,9 +919,13 @@ void DebayerCpuThread::memcpyNextLine(const uint8_t *linePointers[])
  	if (!enableInputMemcpy_)
  		return;
  
@@ -654,7 +760,7 @@ index 49382b4..70bf18c 100644
  	linePointers[patternHeight] = lineBuffers_[lineBufferIndex_].data() + lineBufferPadding_;
  
  	lineBufferIndex_ = (lineBufferIndex_ + 1) % (patternHeight + 1);
-@@ -841,6 +931,7 @@ void DebayerCpuThread::process(uint32_t frame, const uint8_t *src, uint8_t *dst)
+@@ -851,6 +941,7 @@ void DebayerCpuThread::process(uint32_t frame, const uint8_t *src, uint8_t *dst)
  {
  	Rectangle &window = debayer_->window_;
  
@@ -662,7 +768,7 @@ index 49382b4..70bf18c 100644
  	/* Adjust src to top left corner of the window */
  	src += (window.y + yStart_) * debayer_->inputConfig_.stride +
  	       window.x * debayer_->inputConfig_.bpp / 8;
-@@ -991,7 +1082,8 @@ void DebayerCpu::updateGammaTable(const DebayerParams &params)
+@@ -1001,7 +1092,8 @@ void DebayerCpu::updateGammaTable(const DebayerParams &params)
  			normalized = 0.5 * std::pow(normalized / 0.5, contrastExp);
  		else
  			normalized = 1.0 - 0.5 * std::pow((1.0 - normalized) / 0.5, contrastExp);
@@ -672,7 +778,7 @@ index 49382b4..70bf18c 100644
  	}
  }
  
-@@ -999,6 +1091,7 @@ void DebayerCpu::updateLookupTables(const DebayerParams &params)
+@@ -1009,6 +1101,7 @@ void DebayerCpu::updateLookupTables(const DebayerParams &params)
  {
  	const bool gammaUpdateNeeded =
  		params.gamma != params_.gamma ||
@@ -681,10 +787,10 @@ index 49382b4..70bf18c 100644
  		params.contrastExp != params_.contrastExp;
  	if (gammaUpdateNeeded)
 diff --git a/src/libcamera/software_isp/swstats_cpu.cpp b/src/libcamera/software_isp/swstats_cpu.cpp
-index 7fb77ce..02b7b93 100644
+index a891dc47..aaf0866a 100644
 --- a/src/libcamera/software_isp/swstats_cpu.cpp
 +++ b/src/libcamera/software_isp/swstats_cpu.cpp
-@@ -494,8 +494,10 @@ int SwStatsCpu::configure(const StreamConfiguration &inputCfg, unsigned int stat
+@@ -561,8 +561,10 @@ int SwStatsCpu::configure(const StreamConfiguration &inputCfg, unsigned int stat
  
  	uint8_t bitDepth = bayerFormat.bitDepth;
  
@@ -697,7 +803,7 @@ index 7fb77ce..02b7b93 100644
  			patternSize_.width = 4; /* 5 bytes per *4* pixels */
  		else
 diff --git a/src/libcamera/v4l2_pixelformat.cpp b/src/libcamera/v4l2_pixelformat.cpp
-index e8b3eb9..b6c5bd5 100644
+index e8b3eb9c..b6c5bd5e 100644
 --- a/src/libcamera/v4l2_pixelformat.cpp
 +++ b/src/libcamera/v4l2_pixelformat.cpp
 @@ -165,6 +165,10 @@ const std::map<V4L2PixelFormat, V4L2PixelFormat::Info> vpf2pf{
@@ -711,111 +817,3 @@ index e8b3eb9..b6c5bd5 100644
  	{ V4L2PixelFormat(V4L2_PIX_FMT_SGRBG10P),
  		{ formats::SGRBG10_CSI2P, "10-bit Bayer GRGR/BGBG Packed" } },
  	{ V4L2PixelFormat(V4L2_PIX_FMT_SRGGB10P),
-diff --git a/src/v4l2/v4l2_camera_proxy.cpp b/src/v4l2/v4l2_camera_proxy.cpp
-index 03cd481..5a71c14 100644
---- a/src/v4l2/v4l2_camera_proxy.cpp
-+++ b/src/v4l2/v4l2_camera_proxy.cpp
-@@ -11,6 +11,7 @@
- #include <errno.h>
- #include <numeric>
- #include <set>
-+#include <stdlib.h>
- #include <string.h>
- #include <sys/mman.h>
- #include <unistd.h>
-@@ -39,6 +40,32 @@ using namespace std::literals::chrono_literals;
- 
- LOG_DECLARE_CATEGORY(V4L2Compat)
- 
-+/*
-+ * Chromium reads V4L2_PIX_FMT_RGB24 as blue, green, red. With
-+ * LIBCAMERA_V4L2_SWAP_RGB24 set, swap the two 24-bit formats for it.
-+ */
-+static PixelFormat swapRgb24(PixelFormat format)
-+{
-+	static const bool swap = getenv("LIBCAMERA_V4L2_SWAP_RGB24");
-+
-+	if (swap && format == formats::RGB888)
-+		return formats::BGR888;
-+	if (swap && format == formats::BGR888)
-+		return formats::RGB888;
-+
-+	return format;
-+}
-+
-+static V4L2PixelFormat fromPixelFormat(PixelFormat format)
-+{
-+	return V4L2PixelFormat::fromPixelFormat(swapRgb24(format))[0];
-+}
-+
-+static PixelFormat toPixelFormat(V4L2PixelFormat format)
-+{
-+	return swapRgb24(format.toPixelFormat());
-+}
-+
- V4L2CameraProxy::V4L2CameraProxy(unsigned int index,
- 				 std::shared_ptr<Camera> camera)
- 	: refcount_(0), index_(index), bufferCount_(0), currentBuf_(0),
-@@ -184,7 +211,7 @@ void V4L2CameraProxy::setFmtFromConfig(const StreamConfiguration &streamConfig)
- 
- 	v4l2PixFormat_.width        = size.width;
- 	v4l2PixFormat_.height       = size.height;
--	v4l2PixFormat_.pixelformat  = V4L2PixelFormat::fromPixelFormat(streamConfig.pixelFormat)[0];
-+	v4l2PixFormat_.pixelformat  = fromPixelFormat(streamConfig.pixelFormat);
- 	v4l2PixFormat_.field        = V4L2_FIELD_NONE;
- 	v4l2PixFormat_.bytesperline = streamConfig.stride;
- 	v4l2PixFormat_.sizeimage    = streamConfig.frameSize;
-@@ -287,7 +314,7 @@ int V4L2CameraProxy::vidioc_enum_framesizes(V4L2CameraFile *file, struct v4l2_fr
- 		<< "[" << file->description() << "] " << __func__ << "()";
- 
- 	V4L2PixelFormat v4l2Format = V4L2PixelFormat(arg->pixel_format);
--	PixelFormat format = v4l2Format.toPixelFormat();
-+	PixelFormat format = toPixelFormat(v4l2Format);
- 	/*
- 	 * \todo This might need to be expanded as few pipeline handlers
- 	 * report StreamFormats.
-@@ -315,7 +342,7 @@ int V4L2CameraProxy::vidioc_enum_fmt(V4L2CameraFile *file, struct v4l2_fmtdesc *
- 		return -EINVAL;
- 
- 	PixelFormat format = streamConfig_.formats().pixelformats()[arg->index];
--	V4L2PixelFormat v4l2Format = V4L2PixelFormat::fromPixelFormat(format)[0];
-+	V4L2PixelFormat v4l2Format = fromPixelFormat(format);
- 
- 	arg->flags = format == formats::MJPEG ? V4L2_FMT_FLAG_COMPRESSED : 0;
- 	utils::strlcpy(reinterpret_cast<char *>(arg->description),
-@@ -344,7 +371,7 @@ int V4L2CameraProxy::vidioc_g_fmt(V4L2CameraFile *file, struct v4l2_format *arg)
- int V4L2CameraProxy::tryFormat(struct v4l2_format *arg)
- {
- 	V4L2PixelFormat v4l2Format = V4L2PixelFormat(arg->fmt.pix.pixelformat);
--	PixelFormat format = v4l2Format.toPixelFormat();
-+	PixelFormat format = toPixelFormat(v4l2Format);
- 	Size size(arg->fmt.pix.width, arg->fmt.pix.height);
- 
- 	StreamConfiguration config;
-@@ -358,7 +385,7 @@ int V4L2CameraProxy::tryFormat(struct v4l2_format *arg)
- 
- 	arg->fmt.pix.width        = config.size.width;
- 	arg->fmt.pix.height       = config.size.height;
--	arg->fmt.pix.pixelformat  = V4L2PixelFormat::fromPixelFormat(config.pixelFormat)[0];
-+	arg->fmt.pix.pixelformat  = fromPixelFormat(config.pixelFormat);
- 	arg->fmt.pix.field        = V4L2_FIELD_NONE;
- 	arg->fmt.pix.bytesperline = config.stride;
- 	arg->fmt.pix.sizeimage    = config.frameSize;
-@@ -392,7 +419,7 @@ int V4L2CameraProxy::vidioc_s_fmt(V4L2CameraFile *file, struct v4l2_format *arg)
- 
- 	Size size(arg->fmt.pix.width, arg->fmt.pix.height);
- 	V4L2PixelFormat v4l2Format = V4L2PixelFormat(arg->fmt.pix.pixelformat);
--	ret = vcam_->configure(&streamConfig_, size, v4l2Format.toPixelFormat(),
-+	ret = vcam_->configure(&streamConfig_, size, toPixelFormat(v4l2Format),
- 			       bufferCount_);
- 	if (ret < 0)
- 		return -EINVAL;
-@@ -539,7 +566,7 @@ int V4L2CameraProxy::vidioc_reqbufs(V4L2CameraFile *file, struct v4l2_requestbuf
- 	Size size(v4l2PixFormat_.width, v4l2PixFormat_.height);
- 	V4L2PixelFormat v4l2Format = V4L2PixelFormat(v4l2PixFormat_.pixelformat);
- 	int ret = vcam_->configure(&streamConfig_, size,
--				   v4l2Format.toPixelFormat(), arg->count);
-+				   toPixelFormat(v4l2Format), arg->count);
- 	if (ret < 0)
- 		return -EINVAL;
- 

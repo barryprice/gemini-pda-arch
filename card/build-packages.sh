@@ -20,9 +20,9 @@ FINGERPRINT=68B3537F39A313B3E574D06777193F152BDBE6A6
 URL=http://os.archlinuxarm.org/os/ArchLinuxARM-aarch64-latest.tar.gz
 # In this order: mpv builds against libplacebo, gemini-boot holds linux-gemini, and the
 # -base packages depend on the rest. First what both devices take, then the Gemini's, then the Cosmo's.
-ALL=(umbriel noctalia libplacebo mpv gnss-mt6797d gemini-common
-     libva-v4l2-request libcamera linux-gemini gemini-boot gemini-base
-     libcamera-mt6771 cosmo-modem linux-cosmo cosmo-boot cosmo-base)
+ALL=(umbriel noctalia libplacebo mpv gnss-mt6797d libva-v4l2-request libcamera gemini-common
+     linux-gemini gemini-boot gemini-base
+     cosmo-modem linux-cosmo cosmo-boot cosmo-base)
 
 [ "$#" -ge 2 ] || { sed -n '5,8p' "$0" >&2; exit 2; }
 [ "$(id -u)" = 0 ] || { echo "build-packages: run as root" >&2; exit 2; }
@@ -94,8 +94,8 @@ for name in "${list[@]}"; do
 	mkdir -p "$build/src" "$build/out"
 	cp -R "$dir"/. "$build/src/"
 	case $name in
-	gemini-base) cp "$here"/image/initramfs/{audio-start,display-start} "$here"/packages/gemini-common/{keymaps,hw-radio.conf} "$build/src/" ;;
-	cosmo-base) cp "$here/packages/gemini-common/keymaps" "$build/src/" ;;
+	gemini-base) cp "$here"/image/initramfs/{audio-start,display-start} "$here"/packages/gemini-common/{keymaps,hw-radio.conf,gemini-no-av1.user.js} "$build/src/" ;;
+	cosmo-base) cp "$here"/packages/gemini-common/{keymaps,gemini-no-av1.user.js} "$build/src/" ;;
 	gemini-boot | cosmo-boot)
 		device=${name%-boot}
 		cp "$here"/packages/gemini-boot/{flash-boot,boot-write,boot-update,gemini-boot.hook} "$build/src/"

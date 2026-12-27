@@ -174,6 +174,11 @@ C
 		die "this project's package list is not signed as it should be"
 	echo "$PACKAGES" >/card/var/lib/gemini/finish-packages
 	install -m 755 "$here/finish-root" /card/var/lib/gemini/finish-root
+	# The keyboard layout that Gemian uses, for the setup to suggest: its desktop's, or else the system's.
+	# The setup ignores a word that is none of its layouts.
+	layout=$(cat /gemian/home/*/.config/kxkbrc 2>/dev/null | sed -n 's/^VariantList=\([a-z][a-z-]*\).*/\1/p; s/^LayoutList=\([a-z][a-z-]*\).*/\1/p' | head -n 1)
+	[ -n "$layout" ] || layout=$(sed -n 's/^XKBLAYOUT="*\([a-z][a-z-]*\).*/\1/p' /gemian/etc/default/keyboard 2>/dev/null)
+	echo "$layout" >/card/var/lib/gemini/keyboard
 	# Which boot partition is this system's, and which is Gemian's: for gemini boot write and the setup.
 	mkdir -p /card/etc/gemini
 	echo "$target $gemian" >/card/etc/gemini/boot-partitions

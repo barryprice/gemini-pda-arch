@@ -8,11 +8,11 @@ pkgrel=1
 pkgdesc='Gemini PDA and Cosmo Communicator setup: first boot, Umbriel and Noctalia session, power, desktop defaults'
 arch=('aarch64')
 url='https://github.com/ixoo/gemini-pda-arch'
-license=('MIT')
+license=('MIT' 'OFL-1.1')
 makedepends=('gcc' 'systemd-libs' 'pango' 'pkgconf' 'ttf-dejavu')
 # umbriel, noctalia, libplacebo and mpv are built
 # from the directories beside this one; the rest comes from Arch Linux ARM.
-depends=('kmod' 'openssl' 'alsa-utils' 'iwd' 'iw' 'wireless-regdb' 'sudo' 'umbriel' 'noctalia' 'upower' 'alsa-ucm-conf' 'pipewire' 'wireplumber' 'pipewire-pulse' 'pipewire-alsa' 'mesa' 'foot' 'ttf-dejavu'
+depends=('kmod' 'openssl' 'libxkbcommon' 'alsa-utils' 'iwd' 'iw' 'wireless-regdb' 'sudo' 'umbriel' 'noctalia' 'upower' 'alsa-ucm-conf' 'pipewire' 'wireplumber' 'pipewire-pulse' 'pipewire-alsa' 'mesa' 'foot' 'ttf-dejavu'
          'cpupower'
          # first-login's notes.
          'libnotify'
@@ -26,6 +26,10 @@ depends=('kmod' 'openssl' 'alsa-utils' 'iwd' 'iw' 'wireless-regdb' 'sudo' 'umbri
          # A media player (owner, 2026-11-08); mpv-mpris lets Noctalia's media controls and
          # the Fn media keys drive it.
          'mpv' 'mpv-mpris'
+         # The VA-API driver for the video decoder, which both devices have (owner, 2026-11-12).
+         'libva-v4l2-request-mt6797'
+         # The cameras, for qutebrowser's video calls (owner, 2026-12-13).
+         'libcamera-gemini'
          # gpsd, for the GNSS daemon's NMEA (finish-root adds gnss-mt6797d and enables
          # gpsd.socket, so gpsdctl finds a running gpsd rather than starting its own).
          'gpsd' 'geoclue')
@@ -47,24 +51,25 @@ source=(gemini-modules.service module-aliases gemini-audio.service display-boot 
         gemini-session-fallback@.service session-fallback modprobe-drm.conf umbriel.toml noctalia.toml
         firstboot gemini-firstboot.service umbriel-session first-login sleep.conf geoclue.conf
         gemini-hw@.service hw-radio.conf gemini idle-timeout battery-guard battery-guard.conf
-        gemini-battery-guard.service upower.conf dma-heap.rules mpv.conf gemini-no-av1.user.js
+        gemini-battery-guard.service upower.conf dma-heap.rules mpv.conf
         noctalia-power.toml sudoers-cpus-dark lid-unplug lid-unplug.rules charger-changed
         charger-changed.rules power-profiles.c gemini-power-profiles.service power-profiles.dbus-service
         power-profiles.dbus-policy vconsole-setup.service upower-order.conf wifi-power-save
         wifi-power-save.rules qutebrowser qt-location.c gemini.gpg gemini-trusted gemini-mldsa.pub
-        verify-list gemini-verify-list.hook setup setup-apply setup.qml setup.toml setup-progress.c
+        verify-list gemini-verify-list.hook setup setup-apply setup.qml keys-kana.otf.base64 setup.toml setup-progress.c
         progress-page.c cache-warm gemini-cache-warm.service gemini-cache-record.service
         gemini-cache-warm.hook)
-sha256sums=(SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP
+sha256sums=(SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP
             SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP
             SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP
-            SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP)
+            SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP)
 
 build() {
     gcc $CPPFLAGS $CFLAGS -Wall $LDFLAGS -o power-profiles power-profiles.c -lsystemd
     gcc $CPPFLAGS $CFLAGS -Wall $LDFLAGS -shared -fPIC -o qt-location.so qt-location.c
     gcc $CPPFLAGS $CFLAGS -Wall $LDFLAGS -o setup-progress setup-progress.c
     gcc $CPPFLAGS $CFLAGS -Wall $LDFLAGS -o progress-page progress-page.c $(pkgconf --cflags --libs pangocairo)
+    base64 -d keys-kana.otf.base64 >keys-kana.otf
     ./progress-page | gzip -9n >progress-page.gz
 }
 
@@ -86,6 +91,9 @@ package() {
     install -Dm755 -t "$pkgdir/usr/lib/gemini" setup setup-apply setup-progress
     install -Dm644 -t "$pkgdir/usr/share/gemini/setup" progress-page.gz
     install -Dm644 setup.qml "$pkgdir/usr/share/gemini/setup/setup.qml"
+    # Hiragana for the picture of the Japanese keys, which the desktop's fonts don't have: 91 characters
+    # of M PLUS 1 (fonttools' pyftsubset, renamed as its licence asks when changed).
+    install -Dm644 -t "$pkgdir/usr/share/gemini/setup" keys-kana.otf
     install -Dm644 setup.toml "$pkgdir/usr/share/gemini/setup/umbriel.toml"
     # The driver groups loaded at boot, enabled here so an upgrade enables them too.
     install -Dm644 gemini-hw@.service "$pkgdir/usr/lib/systemd/system/gemini-hw@.service"
@@ -124,11 +132,13 @@ package() {
     install -Dm644 upower.conf "$pkgdir/etc/UPower/UPower.conf.d/50-gemini.conf"
     install -Dm644 dma-heap.rules "$pkgdir/usr/lib/udev/rules.d/71-gemini-dma-heap.rules"
     install -Dm644 mpv.conf "$pkgdir/etc/mpv/mpv.conf"
-    # qutebrowser: AV1 and 10-bit VP9 reported unsupported, so sites send what the decoder
-    # handles. first-login links it into each user's greasemonkey directory.
+    # libva picks the driver named after the render node's kernel driver, panfrost, which
+    # Mesa doesn't ship; this points it at the decoder's driver for every session, SSH
+    # commands included, with no LIBVA_DRIVER_NAME.
+    install -dm755 "$pkgdir/usr/lib/dri"
+    ln -s v4l2_request_drv_video.so "$pkgdir/usr/lib/dri/panfrost_drv_video.so"
     install -Dm755 qutebrowser "$pkgdir/usr/lib/gemini/bin/qutebrowser"
     install -Dm755 qt-location.so "$pkgdir/usr/lib/gemini/qt-location.so"
-    install -Dm644 gemini-no-av1.user.js "$pkgdir/usr/share/gemini/qutebrowser/gemini-no-av1.user.js"
     # Noctalia settings that cut wakeups on battery; first-login links them into each user's
     # config directory, since Noctalia reads only that.
     install -Dm644 noctalia-power.toml "$pkgdir/usr/share/gemini/noctalia/10-gemini-power.toml"

@@ -133,8 +133,8 @@ in the Cosmo's own Gemian, and it sees which device it is on. What differs:
 - The new system goes to the boot partition `MAINLINE`, the free one, and starts from the menu that the Cosmo
   shows when it is switched on. A new Cosmo calls that partition `EMPTY_NORMAL_BOOT_4`, which its menu cannot start,
   because the start program reads 15 characters of the name. Rename it first; the installer stops if you haven't.
-- The kernel (`linux-cosmo`, `cosmo-boot`), the hardware's setup (`cosmo-base`) and the cameras
-  (`libcamera-mt6771`) are the Cosmo's own. The desktop, its settings and the `gemini` commands are the same.
+- The kernel (`linux-cosmo`, `cosmo-boot`) and the hardware's setup (`cosmo-base`) are the Cosmo's own.
+  Everything else is one package for both (`gemini-common`, the cameras, the video driver). The desktop, its settings and the `gemini` commands are the same.
 - There is no FM radio, charge limit or battery calibration. The built-in modem's service (`cosmo-modem`) is a
   package of its own that nothing installs or starts: there are no calls, texts or mobile data.
 
@@ -178,7 +178,7 @@ openssl pkeyutl -verify -pubin -inkey gemini-mldsa.pub -rawin \
 | Path | What it does |
 | --- | --- |
 | [install/](install) | What runs on the Gemini: the installer, the first start's package step, and the copy of the firmware from Gemian |
-| [packages/](packages) | Arch recipes: `gemini-common` (first start, power, desktop defaults, for both devices), `gemini-base` (the Gemini's own part of that), `linux-gemini` (the kernel, and its headers), `gemini-boot` (the boot image, which holds that kernel, and its writer), the GNSS daemon, the VA-API video driver, and patched Umbriel, Noctalia, libcamera, libplacebo and mpv. For the Cosmo: `cosmo-base`, `linux-cosmo`, `cosmo-boot`, `libcamera-mt6771` and `cosmo-modem` |
+| [packages/](packages) | Arch recipes: `gemini-common` (first start, power, desktop defaults, for both devices), `gemini-base` (the Gemini's own part of that), `linux-gemini` (the kernel, and its headers), `gemini-boot` (the boot image, which holds that kernel, and its writer), the GNSS daemon, the VA-API video driver, and patched Umbriel, Noctalia, libcamera, libplacebo and mpv. For the Cosmo: `cosmo-base`, `linux-cosmo`, `cosmo-boot` and `cosmo-modem` |
 | [card/](card) | Builds, signs and publishes the packages and the pacman repository; also a script that takes the firmware from Planet Computers' own download |
 | [image/](image) | Builds the boot image: a kernel, a device tree and a small system in memory that starts the card |
 | [image/release/](image/release) | The public version of that small system, from Alpine Linux packages |
