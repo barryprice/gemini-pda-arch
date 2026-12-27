@@ -98,16 +98,25 @@ tell() {
     [ "$tries" -lt 20 ]
 }
 if ! input_method && [ -s /var/lib/gemini/language-packages ]; then
-    # gemini-language installs it as soon as there is a network.
+    # gemini-language installs it as soon as there is a network. It may be for the keyboard alone: a
+    # desktop in English with the Japanese keys.
+    installing='Installing your language' ready='Your language is ready' failed='Your language could not be installed'
+    then='You can type in it now. To see all of the desktop in it, restart.'
+    case $(cat /var/lib/gemini/language 2>/dev/null) in
+    '' | en)
+        installing='Installing Japanese typing' ready='Japanese typing is ready' failed='Japanese typing could not be installed'
+        then='Fn with かな starts it, Fn with 英数 ends it. Some programs need a restart first. The desktop stays in English.'
+        ;;
+    esac
     (
         while [ "$(cat /run/gemini-language 2>/dev/null)" = '' ]; do sleep 5; done
-        tell 'Installing your language' 'Its font and input method, about 60 MB.'
+        tell "$installing" 'Its font and input method, about 60 MB.'
         while [ "$(cat /run/gemini-language)" = installing ]; do sleep 5; done
         if [ "$(cat /run/gemini-language)" = ready ]; then
             input_method
-            tell 'Your language is ready' 'You can type in it now. To see all of the desktop in it, restart.'
+            tell "$ready" "$then"
         else
-            tell 'Your language could not be installed' "Run: sudo pacman -Syu $(cat /var/lib/gemini/language-packages)"
+            tell "$failed" "Run: sudo pacman -Syu $(cat /var/lib/gemini/language-packages)"
         fi
     ) &
 fi

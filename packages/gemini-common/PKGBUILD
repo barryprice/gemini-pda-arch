@@ -4,7 +4,7 @@
 # device.conf. Paths, units and the gemini command have the Gemini's name on both.
 pkgname=gemini-common
 pkgver=100
-pkgrel=2
+pkgrel=3
 pkgdesc='Gemini PDA and Cosmo Communicator setup: first boot, Umbriel and Noctalia session, power, desktop defaults'
 arch=('aarch64')
 url='https://github.com/ixoo/gemini-pda-arch'
@@ -101,7 +101,7 @@ package() {
     install -Dm644 -t "$pkgdir/usr/lib/systemd/system" gemini-language.service
     install -Dm644 -t "$pkgdir/etc/profile.d" gemini-language.sh
     install -Dm644 noctalia-ja.toml "$pkgdir/usr/share/gemini/noctalia/20-gemini-ja.toml"
-    # What the pages show in Japanese, which the desktop's fonts don't have: 253 characters
+    # What the pages show in Japanese, which the desktop's fonts don't have: 289 characters
     # of M PLUS 1 (fonttools' pyftsubset, renamed as its licence asks when changed).
     install -Dm644 -t "$pkgdir/usr/share/gemini/setup" keys-kana.otf
     install -Dm644 setup.toml "$pkgdir/usr/share/gemini/setup/umbriel.toml"

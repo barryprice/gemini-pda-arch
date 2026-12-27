@@ -120,6 +120,8 @@ Rectangle {
         // What Gemian used is chosen already; it is only a tap to change it.
         const before = layouts.find(l => l.before)
         if (before && before.code !== layout) choose(before.code)
+        // The language too: the desktop would stay in English if nobody taps what is chosen already.
+        if (language !== "en") speak(language)
         settle()
     }
 
