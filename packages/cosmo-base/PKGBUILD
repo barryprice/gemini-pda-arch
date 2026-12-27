@@ -54,8 +54,8 @@ prepare() {
     sed -i -e 's/Gemini PDA/Cosmo Communicator/g' -e 's/^Gemini\. It can/Cosmo. It can/' \
         -e 's/keeps gemini)/keeps cosmo)/' -e 's/host:-gemini}/host:-cosmo}/' firstboot
     sed -i 's/removeprefix("Gemini ")/removeprefix("Cosmo ")/' setup
-    # Before the aliases go, it keeps some of them.
-    sed -i 's|^ExecStart=/usr/bin/rm -f .*modules\.alias |ExecStart=/usr/lib/gemini/module-aliases\n&|' gemini-modules.service
+    # Before the aliases go, it keeps some of them. Also before /dev/rfkill and others are made, for iwd.
+    sed -i -e 's/^Before=/&kmod-static-nodes.service /' -e 's|^ExecStart=/usr/bin/rm -f .*modules\.alias |ExecStart=/usr/lib/gemini/module-aliases\n&|' gemini-modules.service
     grep -q module-aliases gemini-modules.service
     # render: the camera's pictures are made on the GPU, also in a remote session.
     sed -i -e 's/echo gemini >\/etc\/hostname/echo cosmo >\/etc\/hostname/' -e 's/-G wheel,video/-G wheel,video,render/' \
