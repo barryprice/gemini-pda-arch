@@ -3,9 +3,9 @@
 """Run the MT6797 GNSS DSP through /dev/gnss0 and publish NMEA.
 
 gnss-mt6797 boots the DSP when the device opens. This sends the setup frames,
-feeds the DSP each second, decodes its measurements and GPS navigation data,
-solves a GPS position, and writes NMEA to a pty that gpsd or any NMEA reader can
-open, and to a Unix socket GeoClue's NMEA source connects to. Written from this project's protocol notes (docs/hardware/gemini-gnss-driver.md);
+feeds the DSP each second, decodes its measurements and the orbits that GPS and GLONASS
+satellites send, solves a position from both, and writes NMEA to a pty that gpsd or any
+NMEA reader can open, and to a Unix socket GeoClue's NMEA source connects to. Written from this project's protocol notes (docs/hardware/gemini-gnss-driver.md);
 it contains no vendor code.
 
 usage: gnss-mt6797d [--device DEV] [--link PATH] [--socket PATH] [--record FILE] [--orbits FILE]
@@ -15,7 +15,8 @@ usage: gnss-mt6797d [--device DEV] [--link PATH] [--socket PATH] [--record FILE]
 The GPS orbits it decodes are kept in the orbits file and used again by a start within two
 hours of them, so a restart needs only four satellites in view, not their orbits too. Orbits
 are the satellites' own broadcast and say nothing about this device. --orbits "" keeps none.
-With --assist on, or a URL, it also downloads them at start from a RINEX 3 navigation file, whose URL may
+GLONASS orbits are not kept: they are good for half an hour, and sent every 30 seconds.
+With --assist on, or a URL, it also downloads both at start from a RINEX 3 navigation file, whose URL may
 name {year} and {doy}, UTC day of year (ASSIST_BKG below), unless kept ones are under 30 minutes
 old. The server then sees this device's address and when its GPS starts, nothing more.
 
@@ -24,7 +25,9 @@ and the NMEA hold position: keep them private.
 """
 
 import argparse
+import calendar
 import grp
+import itertools
 import json
 import threading
 import math
@@ -111,6 +114,10 @@ FIRST_MILLIS = 1011
 GPS_EPOCH = 315964800                     # 1980-01-06 in Unix time
 LEAP = 18                                 # GPS - UTC, seconds
 ORBIT_AGE = 7200                          # an ephemeris is fitted for 2 h either side of its toe
+GLONASS_AGE = 2700                        # and a GLONASS one for about half an hour
+GPS, GLONASS = 1, 16                      # the DSP's codes for them
+WORST = 20                                # a level dilution that makes a position with GLONASS useless
+CHANNELS = 48                             # channel numbers from here on are not satellite channels
 # BKG's merged broadcast ephemerides from the IGS real-time streams, renewed every 15 minutes.
 ASSIST_BKG = "https://igs.bkg.bund.de/root_ftp/IGS/BRDC/{year}/{doy}/BRDC00WRD_S_{year}{doy}0000_01D_MN.rnx.gz"
 
@@ -331,6 +338,108 @@ def position(meas, x0):
     return x, res, (pdop, hdop, vdop)
 
 
+# GLONASS ----------------------------------------------------------------------
+#
+# Its satellites are told apart by frequency, 14 for the whole sky, so two on opposite sides of the
+# Earth share one. Times are seconds of the day in Moscow; orbits are places in kilometres, speeds and
+# accelerations at a moment tb, to be carried on from there.
+
+MU_GLO, RADIUS_GLO, J2_GLO, OMEGA_GLO = 3.9860044e14, 6378136.0, 1.0826257e-3, 7.292115e-5
+
+
+def wrap_day(t):
+    return (t + 43200) % 86400 - 43200
+
+
+def glonass_string(d):
+    """The 84 bits of the string in a descrambled 0xFE3B payload, its number in the top four, or None
+    when it was received wrongly. Byte 0 is the frequency, 1 a mark that is zero for a good string, the lower half
+    of 3 is the number (2 repeats it), then come five 16-bit words, lowest byte first, highest word first."""
+    if len(d) != 14:
+        return None
+    v = (d[3] & 15) << 80 | int.from_bytes(bytes(d[i ^ 1] for i in range(4, 14)), "big")
+    # Bits 1 to 8 check the rest: a Hamming code, whose places that are powers of two hold bits 1 to 7.
+    places = [p for p in range(3, 90) if p & (p - 1)][:77]      # of bits 9 to 85
+    ones = [p for n, p in enumerate(places) if v >> (n + 8) & 1]
+    good = bin(v).count("1") % 2 == 0 and all((sum(p >> k & 1 for p in ones) + (v >> k)) % 2 == 0 for k in range(7))
+    return v if good else None
+
+
+def glonass_orbit(strings):
+    """Orbit from strings 1 to 4 as 80-bit numbers, or None when it is unhealthy or senseless."""
+    def field(number, high, low):
+        return strings[number] >> (low - 1) & (1 << (high - low + 1)) - 1
+
+    def number(string, high, low):           # the top bit is a sign, not two's complement
+        v = field(string, high, low)
+        top = 1 << (high - low)
+        return -(v - top) if v & top else v
+    e = dict(tb=field(2, 76, 70) * 900, slot=field(4, 15, 11), tau=number(4, 80, 59) * 2.0 ** -30,
+             gamma=number(3, 79, 69) * 2.0 ** -40, x=[number(i, 35, 9) * 2.0 ** -11 * 1e3 for i in (1, 2, 3)],
+             v=[number(i, 64, 41) * 2.0 ** -20 * 1e3 for i in (1, 2, 3)],
+             a=[number(i, 40, 36) * 2.0 ** -30 * 1e3 for i in (1, 2, 3)])
+    if field(2, 80, 80) or field(3, 65, 65) or not sensible(e):
+        return None
+    return e
+
+
+def sensible(e):
+    """Whether a GLONASS orbit has the height and speed that all of them share."""
+    return 25.3e6 < math.hypot(*e["x"]) < 25.7e6 and 2.0e3 < math.hypot(*e["v"]) < 5.0e3 and 1 <= e["slot"] <= 32
+
+
+def glonass_satellite(e, t):
+    """Position (ECEF, at transmission) and clock offset at second t of the Moscow day."""
+    def slope(s):
+        x, y, z, vx, vy, vz = s
+        r2 = x * x + y * y + z * z
+        r = math.sqrt(r2)
+        a = 1.5 * J2_GLO * MU_GLO * RADIUS_GLO ** 2 / r2 / r2 / r
+        b = 5 * z * z / r2
+        c = -MU_GLO / r2 / r - a * (1 - b)
+        w = OMEGA_GLO
+        return (vx, vy, vz, (c + w * w) * x + 2 * w * vy + e["a"][0], (c + w * w) * y - 2 * w * vx + e["a"][1],
+                (c - 2 * a) * z + e["a"][2])
+    left = wrap_day(t - e["tb"])
+    dt = -e["tau"] + e["gamma"] * left
+    left -= dt
+    s = tuple(e["x"] + e["v"])
+    while abs(left) > 1e-9:
+        h = max(-60.0, min(60.0, left))
+        k1 = slope(s)
+        k2 = slope([a + b * h / 2 for a, b in zip(s, k1)])
+        k3 = slope([a + b * h / 2 for a, b in zip(s, k2)])
+        k4 = slope([a + b * h for a, b in zip(s, k3)])
+        s = [a + h / 6 * (p + 2 * q + 2 * r + u) for a, p, q, r, u in zip(s, k1, k2, k3, k4)]
+        left -= h
+    return tuple(s[:3]), dt
+
+
+def rinex_glonass(text, now):
+    """Healthy GLONASS orbits from RINEX 3 navigation text, the one nearest now for each
+    satellite, as {frequency number as the receiver counts it: [orbit, ...]}."""
+    found = {}
+    lines = text.splitlines()
+    for i, line in enumerate(lines[:-3]):
+        if not (line.startswith("R") and line[1:3].isdigit()):
+            continue
+        try:
+            when = calendar.timegm(tuple(int(line[a:b]) for a, b in ((4, 8), (9, 11), (12, 14), (15, 17), (18, 20), (21, 23))))
+            clock = [float(line[23 + 19 * k:42 + 19 * k].replace("D", "E")) for k in range(2)]
+            rows = [[float(row[4 + 19 * k:23 + 19 * k].replace("D", "E")) for k in range(4)] for row in lines[i + 1:i + 4]]
+        except ValueError:
+            continue
+        slot, age = int(line[1:3]), abs(when - now)
+        e = dict(tb=(when + 10800) % 86400, slot=slot, tau=-clock[0], gamma=clock[1], x=[r[0] * 1e3 for r in rows],
+                 v=[r[1] * 1e3 for r in rows], a=[r[2] * 1e3 for r in rows])
+        if rows[0][3] == 0 and age < GLONASS_AGE and sensible(e) and (slot not in found or age < found[slot][0]):
+            found[slot] = (age, int(rows[1][3]) + 8, e)
+    out = {}
+    for _, channel, e in found.values():
+        out.setdefault(channel, []).append(e)
+    return out
+
+
 def gps_seconds(unix):
     return unix - GPS_EPOCH + LEAP
 
@@ -392,11 +501,11 @@ def rinex_orbits(text, now):
 
 
 def download_orbits(template, now):
-    """Fresh GPS ephemerides from the RINEX file the URL template names for now's UTC day,
-    and for the day before when that is not enough, as just after midnight."""
+    """Fresh GPS ephemerides and GLONASS orbits from the RINEX file the URL template names for
+    now's UTC day, and for the day before when that is not enough, as just after midnight."""
     import gzip
     import urllib.request
-    orbits = {}
+    orbits, glonass = {}, {}
     for day in (now, now - 86400):
         t = time.gmtime(day)
         url = template.format(year=t.tm_year, doy="%03d" % t.tm_yday)
@@ -404,9 +513,10 @@ def download_orbits(template, now):
             data = reply.read(16 << 20)
         text = (gzip.decompress(data) if data[:2] == b"\x1f\x8b" else data).decode("ascii", "replace")
         orbits = {**rinex_orbits(text, now), **orbits}
+        glonass = {**rinex_glonass(text, now), **glonass}
         if len(orbits) >= 8:
             break
-    return orbits
+    return orbits, glonass
 
 
 def save_orbits(path, ephemerides):
@@ -418,9 +528,14 @@ def save_orbits(path, ephemerides):
 
 class Navigator:
     """Turns DSP frames into fixes: keeps subframes and ephemerides, groups each second's
-    measurements between 0xFE28 and 0xFE2C, and solves when four GPS satellites have orbits."""
+    measurements between 0xFE28 and 0xFE2C, and solves when four satellites have orbits, one of
+    them GPS, which gives the time."""
 
     def __init__(self, ephemerides=None):
+        self.glonass = {}           # frequency: orbits of the satellites it may be
+        self.strings = {}           # frequency: (second of string 1, strings)
+        self.shift = 0.0            # metres that GLONASS measures further than GPS
+        self.seconds = 0
         self.subframes = {}
         self.ephemerides = dict(ephemerides or {})
         self.new_orbits = False
@@ -441,8 +556,11 @@ class Navigator:
                     if e and e != self.ephemerides.get(sv):
                         self.ephemerides[sv] = e
                         self.new_orbits = True
+        elif ident == 0xFE3B:
+            self.string(descramble(payload))
         elif ident == 0xFE28:
             self.epoch = []
+            self.seconds += 1
         elif ident == 0xFE29 and self.epoch is not None:
             self.epoch.append(descramble(payload))
         elif ident == 0xFE2C and self.epoch is not None:
@@ -451,54 +569,122 @@ class Navigator:
             return report
         return None
 
+    def string(self, d):
+        """Keep one GLONASS string. Strings 1 to 4 take 8 seconds, so later ones are another frame's."""
+        if len(d) != 14:
+            return
+        channel, value = d[0], glonass_string(d)
+        if value is None:
+            return
+        number = value >> 80
+        if number == 1:
+            self.strings[channel] = (self.seconds, {})
+        start, kept = self.strings.get(channel, (0, None))
+        if kept is None or self.seconds - start > 12 or not 1 <= number <= 4:
+            return
+        kept[number] = value & (1 << 80) - 1
+        if len(kept) == 4:
+            e = glonass_orbit(kept)
+            if e:
+                self.glonass[channel] = [e]
+
     @staticmethod
     def m32(d, o):
         return (d[o + 1] << 24) | (d[o] << 16) | (d[o + 3] << 8) | d[o + 2]
 
     def solve(self, records):
         seen = []      # (constellation, sv, signal) for every channel
-        gps = []       # (sv, transmit time) for valid GPS records
+        gps, glonass = [], []       # (satellite, transmit time) for the valid ones
         for d in records:
-            if len(d) < 39:
+            if len(d) < 39 or d[0] >= CHANNELS:
                 continue
             seen.append((d[2], d[1], d[3]))
-            if d[2] == 1 and d[6] == 0x40:
-                # Transmit time: whole 1.5 s units, then whole and fractional chips.
-                gps.append((d[1], 1.5 * self.m32(d, 21) +
-                            (self.m32(d, 25) + (d[29] | d[30] << 8) / 65536.0) / 1.023e6))
+            if d[6] == 0x40:
+                # Transmit time: whole units, then whole and fractional chips.
+                whole, chips = self.m32(d, 21), self.m32(d, 25) + (d[29] | d[30] << 8) / 65536.0
+                if d[2] == GPS:
+                    gps.append((d[1], 1.5 * whole + chips / 1.023e6))
+                elif d[2] == GLONASS:
+                    glonass.append((d[1], whole + chips / 0.511e6))
         report = dict(seen=seen, fix=None, sats={})
-        if len(gps) < 4:
+        if not gps:
             return report
         mid = statistics.median(t for _, t in gps)
-        close = [(sv, t) for sv, t in gps if abs(wrap(t - mid)) < 0.05]
-        if not close:
+        gps = [(sv, t) for sv, t in gps if abs(wrap(t - mid)) < 0.05 and sv in self.ephemerides]
+        if not gps:
             return report
-        rx = max(t for _, t in close) + 0.075        # nominal travel time; the clock absorbs the rest
+        rx = max(t for _, t in gps) + 0.075          # nominal travel time; the clock absorbs the rest
         meas = []
-        for sv, t in close:
-            e = self.ephemerides.get(sv)
-            if not e:
-                continue
-            p, dt = satellite(e, t)
-            meas.append((sv, p, C * (wrap(rx - t) + dt)))
+        for sv, t in gps:
+            p, dt = satellite(self.ephemerides[sv], t)
+            meas.append(((GPS, sv), p, C * (wrap(rx - t) + dt)))
             report["sats"][sv] = p
-        if len(meas) < 4:
-            return report
-        got = position(meas, self.x if self.have_position else [0.0, 0.0, 0.0, 0.0])
+        alone = self.fit(meas)
+        # Where GLONASS satellites that share a frequency are told apart: only one is in the sky.
+        place = alone[0] if alone else self.x if self.have_position else None
+        others = []         # for each GLONASS measurement, what it is for each satellite it may be
+        for channel, t in glonass:
+            travel = wrap_day(rx - (t - 10800 + LEAP))
+            maybe = []
+            for e in self.glonass.get(channel, []):
+                if abs(travel - 0.075) < 0.05 and abs(wrap_day(t - e["tb"])) < GLONASS_AGE:
+                    p, dt = glonass_satellite(e, t)
+                    if not place or look(place, p)[0] > 0:
+                        maybe.append(((GLONASS, e["slot"]), p, C * (travel + dt) - self.shift))
+            if maybe:
+                others.append(maybe)
+        got, picks = None, []
+        if others and len(others) <= 14 and math.prod(map(len, others)) <= 16:
+            picks = [(f, pick) for pick in itertools.product(*others) if (f := self.fit(meas + list(pick)))]
+            got = picks[0][0] if len(picks) == 1 else None
+        if got and got[2][1] > WORST:
+            got = None
+        if got:
+            self.learn_shift(meas, picks[0][1], got)
+        got = got or alone
         if not got:
             return report
-        x, res, dop = got
-        rms = math.sqrt(sum(r * r for r in res) / len(res))
+        x, used, dop, rms = got
         lat, lon, h = geodetic(x)
-        if rms > 50 or not -1000 < h < 10000:
-            return report
         self.x, self.have_position = x, True
         # The week from an orbit of the satellites used, across a week's end too.
-        e = self.ephemerides[meas[0][0]]
+        e = self.ephemerides[gps[0][0]]
         tow = rx - x[3] / C
-        report["fix"] = dict(lat=lat, lon=lon, h=h, used=[m[0] for m in meas], dop=dop, rms=rms,
+        report["fix"] = dict(lat=lat, lon=lon, h=h, used=[sv for system, sv in used if system == GPS],
+                             glonass=[slot for system, slot in used if system == GLONASS], dop=dop, rms=rms,
                              unix=GPS_EPOCH + e["week"] * 604800 + e["toe"] + wrap(tow - e["toe"]) - LEAP)
         return report
+
+    def learn_shift(self, gps, glonass, got):
+        """GLONASS time and the receiver's path for it differ from GPS by some metres of light travel. Where
+        satellites are left over, move a little towards the difference at which they agree best."""
+        if len(got[1]) < 6 or len(glonass) < 2 or got[2][1] > 3:
+            return
+        step = 5.0
+        errors = []
+        for more in (-step, step):
+            fit = self.fit(gps + [(name, p, pr - more) for name, p, pr in glonass])
+            if not fit:
+                return
+            errors.append(fit[3] ** 2)
+        less, more = errors
+        bend = less + more - 2 * got[3] ** 2            # the squared error is a parabola
+        if bend > 0.1:
+            best = step * (less - more) / (2 * bend)
+            self.shift = min(30.0, max(-30.0, self.shift + 0.1 * min(10.0, max(-10.0, best))))
+
+    def fit(self, meas):
+        """(position, satellites, DOP, error) when it is a believable place, else None."""
+        got = position(meas, self.x if self.have_position else [0.0, 0.0, 0.0, 0.0]) if len(meas) >= 4 else None
+        if not got:
+            return None
+        x, res, dop = got
+        rms = math.sqrt(sum(r * r for r in res) / len(res))
+        if rms > 50 or not -1000 < geodetic(x)[2] < 10000:
+            return None
+        if any(look(x, p)[0] < 0 for _, p, _ in meas):
+            return None         # a satellite below the horizon
+        return x, [name for name, _, _ in meas], dop, rms
 
 
 # NMEA --------------------------------------------------------------------------
@@ -527,13 +713,16 @@ def nmea(report, navigator, now):
         lat, ns = angle(fix["lat"], 2, "NS")
         lon, ew = angle(fix["lon"], 3, "EW")
         pdop, hdop, vdop = fix["dop"]
+        talker = "GN" if fix["glonass"] else "GP"
         # Height is above the WGS 84 ellipsoid: there is no geoid model here.
-        out.append(sentence("GPGGA,%s,%s,%s,%s,%s,1,%02d,%.1f,%.1f,M,,M,," %
-                            (hms, lat, ns, lon, ew, len(fix["used"]), hdop, fix["h"])))
-        out.append(sentence("GPGSA,A,3,%s,%.1f,%.1f,%.1f" %
-                            (",".join(["%02d" % s for s in fix["used"][:12]] + [""] * (12 - len(fix["used"][:12]))),
-                             pdop, hdop, vdop)))
-        out.append(sentence("GPRMC,%s,A,%s,%s,%s,%s,,,%s,,,A" % (hms, lat, ns, lon, ew, dmy)))
+        out.append(sentence("%sGGA,%s,%s,%s,%s,%s,1,%02d,%.1f,%.1f,M,,M,," %
+                            (talker, hms, lat, ns, lon, ew, len(fix["used"] + fix["glonass"]), hdop, fix["h"])))
+        # NMEA counts GLONASS satellites from 65.
+        for used in [fix["used"]] + [[slot + 64 for slot in fix["glonass"]]] * bool(fix["glonass"]):
+            out.append(sentence("%sGSA,A,3,%s,%.1f,%.1f,%.1f" %
+                                (talker, ",".join(["%02d" % s for s in used[:12]] + [""] * (12 - len(used[:12]))),
+                                 pdop, hdop, vdop)))
+        out.append(sentence("%sRMC,%s,A,%s,%s,%s,%s,,,%s,,,A" % (talker, hms, lat, ns, lon, ew, dmy)))
     else:
         out.append(sentence("GPGGA,%s,,,,,0,00,,,M,,M,," % hms))
         out.append(sentence("GPRMC,%s,V,,,,,,,%s,,,N" % (hms, dmy)))
@@ -550,12 +739,28 @@ def nmea(report, navigator, now):
             elv, azv = look(navigator.x[:3], p)
             el, az = "%02d" % max(round(elv), 0), "%03d" % round(azv)
         rows.append("%02d,%s,%s,%s" % (sv, el, az, "%02d" % gps[sv] if gps[sv] else ""))
-    pages = max(1, (len(rows) + 3) // 4)
-    for i in range(pages):
-        part = rows[4 * i:4 * i + 4]
-        out.append(sentence("GPGSV,%d,%d,%02d%s" % (pages, i + 1, len(rows),
-                                                    "".join("," + r for r in part))))
+    out += in_view("GP", rows)
+    rows = []
+    for const, channel, signal in report["seen"]:
+        # The number is known once only one satellite of that frequency can be meant.
+        orbits = navigator.glonass.get(channel, []) if const == GLONASS and fix else []
+        moscow = (fix["unix"] + 10800) % 86400 if fix else 0
+        places = [(e["slot"], look(navigator.x[:3], glonass_satellite(e, moscow)[0])) for e in orbits
+                  if abs(wrap_day(moscow - e["tb"])) < GLONASS_AGE]
+        up = [(slot, elv, azv) for slot, (elv, azv) in places if elv > 0]
+        if len(up) == 1:
+            slot, elv, azv = up[0]
+            rows.append("%02d,%02d,%03d,%s" % (slot + 64, round(elv), round(azv) % 360, "%02d" % signal if signal else ""))
+    if rows:
+        out += in_view("GL", sorted(set(rows)))
     return "".join(out)
+
+
+def in_view(talker, rows):
+    pages = max(1, (len(rows) + 3) // 4)
+    return [sentence("%sGSV,%d,%d,%02d%s" % (talker, pages, i + 1, len(rows),
+                                             "".join("," + row for row in rows[4 * i:4 * i + 4])))
+            for i in range(pages)]
 
 
 # Running -------------------------------------------------------------------------
@@ -721,7 +926,9 @@ def run(device, link, socket_path, record_path, orbits_path, assist_url=None):
                 next_tick += 1
             if downloaded and downloaded[0] is not None:
                 got, downloaded[0] = downloaded[0], None
-                if isinstance(got, dict):
+                if isinstance(got, tuple):
+                    got, glonass = got
+                    navigator.glonass = {**glonass, **navigator.glonass}       # what it heard wins
                     added = 0
                     for sv, e in got.items():
                         have = navigator.ephemerides.get(sv)
@@ -729,7 +936,8 @@ def run(device, link, socket_path, record_path, orbits_path, assist_url=None):
                             navigator.ephemerides[sv] = e
                             added += 1
                     navigator.new_orbits = navigator.new_orbits or added > 0
-                    print("%d orbits downloaded, %d used" % (len(got), added), flush=True)
+                    print("%d orbits downloaded, %d used, and %d of GLONASS" %
+                          (len(got), added, sum(map(len, glonass.values()))), flush=True)
                 else:
                     print("no orbits downloaded: %s" % got, flush=True)
             for ready, _ in poller.poll(max(10, int((next_tick - time.monotonic()) * 1000))):
