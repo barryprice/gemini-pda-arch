@@ -12,7 +12,7 @@ else
 fi
 pkgname=cosmo-base
 # The version is gemini-base's; _cosmorel counts the changes made here alone.
-_cosmorel=2
+_cosmorel=3
 pkgrel=$pkgrel.$_cosmorel
 pkgdesc='Cosmo Communicator boot-time setup: modules, audio, display, Wi-Fi country, first boot, Umbriel and Noctalia session'
 conflicts+=('gemini-base')

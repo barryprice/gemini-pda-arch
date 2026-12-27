@@ -60,6 +60,7 @@ starts)
     [ ! -r /etc/gemini/boot-partitions ] || read -r ours gemian </etc/gemini/boot-partitions
     case $ours in
     boot3) printf 'Start this system\tHold the side key and Esc\n' ;;
+    none) printf 'Start this system\tFrom the computer that made this card\n' ;;
     MAINLINE) printf 'Start this system\tMAINLINE in the start menu\n' ;;
     *) printf 'Start this system\tHold the side key, press Esc\n' ;;
     esac
