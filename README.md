@@ -33,9 +33,20 @@ as it is.
 | `boot2` | Hold the side key, press Esc until the Gemini vibrates, keep holding the side key | Yes |
 | `boot3` | Hold the side key and Esc together | Yes |
 
-A start from `boot3` has not been tried on a real Gemini yet; `boot2` has. The installer shows what each one
-holds now. Choose the one whose system you don't need: it is replaced, and
+Both `boot2` and `boot3` have now been started on a real Gemini (`boot3` on a 4G model, 2026-12-26). The
+installer shows what each one holds now. Choose the one whose system you don't need: it is replaced, and
 `restore` puts it back. The installer never replaces the only copy of the Gemian that you run it from.
+
+**Screen panel.** Geminis have been seen with two different screen modules, and at start the loader records
+which one it found. Only the Novatek NT36672 works with this release: on an SSD2092 unit the screen shows
+stripes once the native display loads, though the loader's text console before that, and the package-install
+page, work. In Gemian, check which this Gemini has:
+
+    tr -d '\0' < /proc/device-tree/chosen/atag,videolfb | strings
+
+`aeon_nt36672_fhd_dsi_vdo_x600_xinli` is supported. `aeon_ssd2092_fhd_dsi_solomon` is not: please don't
+install unless you mean to work on that support. [Display and panel](https://github.com/ixoo/gemini-pda-mainline/blob/main/docs/hardware/display-panel.md)
+has the details.
 
 
 1. Read the [safety rules](https://github.com/ixoo/gemini-pda-mainline/blob/main/docs/SAFETY.md) and
