@@ -145,13 +145,15 @@ the charger; and about half an hour. Then:
    ```
 
    `nt36672` works. `ssd2092` does not yet, and the installer stops there.
-3. **Name the free start slot, once.** The Cosmo has four, for Android, Gemian and others, and the new system goes to the free
+3. **Get the installer**, `gemini-installer.tar.gz`, from the newest `cosmo-` preview among the
+   [releases](https://github.com/ixoo/gemini-pda-arch/releases): the latest release there is the Gemini's. Unpack it with `tar xf`.
+4. **Name the free start slot, once.** The Cosmo has four, for Android, Gemian and others, and the new system goes to the free
    one. It has to be named `MAINLINE`: a new Cosmo calls it `EMPTY_NORMAL_BOOT_4`, which the start menu can't start.
    `sudo ./gemini-install name-slot` changes that name in the partition table, after checking both copies of the table and keeping what
    they held. Restart into Gemian afterwards. If something else of yours uses the fourth slot, there is no room for this system.
-4. **Run the installer**, as in steps 2 and 3 of [Install it](#install-it): `sudo ./gemini-install`. If `MAINLINE` holds another system, it asks
+5. **Run the installer**: `sudo ./gemini-install`. Step 3 of [Install it](#install-it) says what it asks. If `MAINLINE` holds another system, it asks
    first, and saves it. Before it writes, it checks that your Cosmo's start program can start the new kernel.
-5. **Switch the Cosmo off and on**, and choose `MAINLINE` in the menu that it shows for some seconds. The menu starts its last choice
+6. **Switch the Cosmo off and on**, and choose `MAINLINE` in the menu that it shows for some seconds. The menu starts its last choice
    again by itself.
 
 **If it doesn't start**, or starts over and over, choose Gemian or Android in that menu. If it hangs, pull the cable and hold the power key.
@@ -217,6 +219,10 @@ GitHub builds, signs and publishes it, with [release.yml](.github/workflows/rele
 2. Write [RELEASE_NOTES.md](RELEASE_NOTES.md), commit, and push a tag such as `v2.0.1`.
 3. When the build is done, GitHub asks the maintainer. Once approved, the last job signs everything and
    publishes it: the packages first, then the release with the installer.
+
+**A preview for the Cosmo** goes out by itself, with a tag such as `cosmo-v0.1.0` and the text in
+[RELEASE_NOTES_COSMO.md](RELEASE_NOTES_COSMO.md). It is a pre-release: its packages are in the release `packages-cosmo`, its installer
+refuses a Gemini, and what a Gemini downloads, `packages` and the latest release, stays as it is.
 
 To try a build first, run the workflow by hand, on the Actions page. It publishes nothing, and leaves the packages in
 the run's `out` file, to install on a Gemini with `sudo pacman -U FILE`. **Do that before you approve a release:** an

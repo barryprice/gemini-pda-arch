@@ -30,16 +30,17 @@ ARCH_URL=$ARCH_MIRROR/os
 ARCH_TAR=ArchLinuxARM-aarch64-latest.tar.gz
 ARCH_KEY=68B3537F39A313B3E574D06777193F152BDBE6A6
 ROOT_TYPE=b921b045-1df0-41c3-af44-4c6f280d3fae
-REPO=${GEMINI_REPO:-https://github.com/ixoo/gemini-pda-arch/releases/download/packages}
 SAVED=/var/lib/gemini-install
 
 if tr '\0' '\n' </proc/device-tree/compatible 2>/dev/null | grep -qi '^mediatek,mt6771$'; then
-	device=cosmo short=Cosmo long='Cosmo Communicator'
+	device=cosmo short=Cosmo long='Cosmo Communicator' updates=packages-cosmo
 	targets=MAINLINE nvdata_at=/mnt/vendor/nvdata
 else
-	device=gemini short=Gemini long='Gemini PDA'
+	device=gemini short=Gemini long='Gemini PDA' updates=packages
 	boots='boot boot2 boot3' targets='boot2 boot3' nvdata_at=/nvdata
 fi
+# Each device's updates come from a release of its own, so a preview for one never reaches the other.
+REPO=${GEMINI_REPO:-https://github.com/ixoo/gemini-pda-arch/releases/download/$updates}
 # The two -base packages hold each device's setup, the -boot ones its kernel in a boot image.
 PACKAGES="iwd iw wireless-regdb sudo $device-base $device-boot gnss-mt6797d"
 
@@ -255,6 +256,10 @@ here=$(cd "$(dirname "$0")" && pwd)
 [ "$(id -u)" = 0 ] || die "run it with sudo: sudo $0"
 [ "$(uname -m)" = aarch64 ] && tr '\0' '\n' </proc/device-tree/compatible 2>/dev/null | grep -qiE '^mediatek,mt67(97|71)$' ||
 	die 'this is not a Gemini PDA or a Cosmo Communicator running Gemian'
+# card/sign-release.sh leaves the device's name in this file when the installer is a preview for one device.
+if [ -f "$here/preview" ] && [ "$(cat "$here/preview")" != "$device" ]; then
+	die "this is a preview that is not for the $short. The installer for it: https://github.com/ixoo/gemini-pda-arch/releases/latest"
+fi
 # The Cosmo's bootloader keeps 15 characters of a partition's name, so it never finds the free one.
 free=EMPTY_NORMAL_BOOT_4
 if [ "${1:-}" = name-slot ]; then

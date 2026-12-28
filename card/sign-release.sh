@@ -1,8 +1,9 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT
 # Pack the installer and sign a release, after build-packages.sh.
-# usage: card/sign-release.sh OUTPUT_DIR <SECRET_KEYS
+# usage: card/sign-release.sh OUTPUT_DIR [PREVIEW] <SECRET_KEYS
 #   OUTPUT_DIR   what build-packages.sh made; the installer goes to OUTPUT_DIR/installer
+#   PREVIEW      gemini or cosmo: the installer is a preview, for this device only
 #   SECRET_KEYS  the armored GnuPG key of packages/gemini-common/gemini.gpg, then the PEM key of
 #                gemini-mldsa.pub, one after the other
 #
@@ -12,7 +13,7 @@
 # The keys are read from standard input and held in memory only, while nothing else is built.
 set -euo pipefail
 umask 022
-[ "$#" -eq 1 ] && [ -d "$1/repo" ] && [ ! -t 0 ] || { sed -n '4,7p' "$0" >&2; exit 2; }
+[ "$#" -ge 1 ] && [ "$#" -le 2 ] && [ -d "$1/repo" ] && [ ! -t 0 ] || { sed -n '4,8p' "$0" >&2; exit 2; }
 here=$(cd "$(dirname "$0")/.." && pwd)
 out=$(cd "$1" && pwd)
 base=$here/packages/gemini-common
@@ -47,6 +48,11 @@ pack=$out/installer/gemini-installer
 mkdir -p "$pack"
 cp "$here/install"/* "$here/packages/gemini-boot/flash-boot" "$here/LICENSE" \
 	"$base/gemini.gpg" "$base/gemini-trusted" "$base/gemini-mldsa.pub" "$base/verify-list" "$pack/"
+case ${2:-} in
+'') ;;
+gemini | cosmo) echo "$2" >"$pack/preview" ;;
+*) echo "sign-release: $2 is no device" >&2; exit 2 ;;
+esac
 chmod -R go+rX "$pack"
 tar -C "$out/installer" --owner=root:0 --group=root:0 -czf "$out/installer/gemini-installer.tar.gz" gemini-installer
 rm -r "$pack"

@@ -3,14 +3,21 @@ name: Release
 # A version tag such as v2.0.1 builds, waits for the maintainer's approval, then signs and
 # publishes. A manual run builds the same, for a look, and publishes nothing.
 #
+# A tag such as cosmo-v0.1.0 does the same for a preview for the Cosmo Communicator: a pre-release, with
+# packages from a release of their own, packages-cosmo. Nothing that a Gemini reads changes.
+#
 # The signing keys are secrets of the "release" environment. Only the last job can ask for
 # them, after the approval, and it runs nothing but this repository's own scripts: what others
 # wrote is built in the jobs before it.
 on:
   push:
-    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+    tags: ['v[0-9]+.[0-9]+.[0-9]+', 'cosmo-v[0-9]+.[0-9]+.[0-9]+']
   workflow_dispatch:
     inputs:
+      device:
+        description: Whose packages
+        type: choice
+        options: [gemini, cosmo]
       everything:
         description: Build every package, also those already published
         type: boolean
@@ -25,6 +32,9 @@ permissions:
   contents: read
 
 concurrency: release
+
+env:
+  DEVICE: ${{ inputs.device || (startsWith(github.ref_name, 'cosmo-') && 'cosmo' || 'gemini') }}
 
 jobs:
   plan:
@@ -92,7 +102,7 @@ jobs:
   # for, as it takes long; card/emulator-test.sh runs the same on any Linux host.
   emulate:
     needs: build
-    if: ${{ inputs.emulate }}
+    if: ${{ inputs.emulate && inputs.device != 'cosmo' }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 180
     steps:
@@ -150,13 +160,18 @@ jobs:
         env:
           ED25519: ${{ secrets.ED25519_KEY }}
           MLDSA: ${{ secrets.MLDSA_KEY }}
-        run: printf '%s\n' "$ED25519" "$MLDSA" | card/sign-release.sh out
+        run: printf '%s\n' "$ED25519" "$MLDSA" | card/sign-release.sh out $([ "$DEVICE" = gemini ] || echo "$DEVICE")
       - name: Publish
         if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          card/publish-packages.sh out
+          case $DEVICE in
+          gemini) updates=packages notes=RELEASE_NOTES.md kind=--latest ;;
+          cosmo) updates=packages-cosmo notes=RELEASE_NOTES_COSMO.md kind=--prerelease ;;
+          esac
+          ! grep -n 'TO FILL IN' "$notes" || exit 1
+          card/publish-packages.sh out "$updates"
           cp out/SHA256SUMS out/SHA256SUMS.sig out/installer/
-          gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --verify-tag \
-            --title "$GITHUB_REF_NAME" --notes-file RELEASE_NOTES.md out/installer/*
+          gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --verify-tag "$kind" \
+            --title "$GITHUB_REF_NAME" --notes-file "$notes" out/installer/*
