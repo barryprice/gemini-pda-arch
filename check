@@ -1,7 +1,7 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT
 # Checks the tracked files before a commit: no personal paths, keys, tokens or MAC
-# addresses, no images, firmware or other binaries, and ShellCheck on the scripts.
+# addresses, no images, firmware or other binaries, ShellCheck on the scripts, and the desktop and GPS tests.
 set -uo pipefail
 cd "$(dirname "$0")" || exit 2
 failed=0
@@ -34,5 +34,7 @@ missing = [f"{file.name}: {word}" for file in sorted(here.glob("setup-??.json"))
 print("\n".join(missing), end="", file=sys.stderr)
 sys.exit(bool(missing))
 PY
+python3 -B -m unittest discover -s packages/gemini-common/tests || fail 'the desktop tests'
+python3 -B -m unittest discover -s packages/gnss-mt6797d || fail 'the GPS tests'
 [ "$failed" = 0 ] && echo check=pass
 exit "$failed"

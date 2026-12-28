@@ -34,7 +34,7 @@ GATED = ['da9213-legacy-regulator', 'mt6797-vsram-regulator', 'clk-mt6797-mcusys
 # mt6797-vdec-probe and -replay match the same node and are deliberately not packed.
 VIDEO = ['v4l2-mem2mem', 'v4l2-h264', 'v4l2-vp9', 'clk-mt6797-vdec', 'mt6797-vdec']
 # Loaded by the card's system (gemini-base's gemini-hw@.service).
-OPTIONAL = ['novatek-nt36xxx', 'kfifo_buf', 'industrialio-triggered-buffer', 'bmi160_core', 'bmi160_i2c', 'stk3310', 'leds-aw9120',
+OPTIONAL = ['novatek-nt36xxx', 'solomon-ssd2092', 'kfifo_buf', 'industrialio-triggered-buffer', 'bmi160_core', 'bmi160_i2c', 'stk3310', 'leds-aw9120',
             'clk-mt6797-mfg', 'rt5735-regulator', 'drm_shmem_helper', 'gpu-sched', 'panfrost',
             'mc', 'videodev', 'v4l2-async', 'v4l2-fwnode', 'videobuf2-common', 'videobuf2-memops', 'videobuf2-v4l2',
             'videobuf2-dma-contig', 'clk-mt6797-cam', 'mt6797-seninf', 'hi556', 'mt6797-a72',
@@ -70,12 +70,17 @@ def main(package, parent, tools, output, public=False):
                  'memory/mtk-smi.ko', 'iommu/mtk_iommu.ko',
                  'soc/mediatek/mtk-mmsys.ko', 'soc/mediatek/mtk-mutex.ko',
                  'gpu/drm/drm_panel_orientation_quirks.ko', 'gpu/drm/drm.ko',
-                 'gpu/drm/panel/panel-novatek-nt36672e.ko', 'gpu/drm/drm_kms_helper.ko',
+                 'gpu/drm/drm_kms_helper.ko', 'gpu/drm/clients/drm_client_lib.ko',
+                 'gpu/drm/drm_panel.ko', 'gpu/drm/panel/panel-novatek-nt36672e.ko',
                  'gpu/drm/drm_dma_helper.ko', 'media/cec/core/cec.ko',
-                 'gpu/drm/display/drm_display_helper.ko', 'gpu/drm/clients/drm_client_lib.ko',
+                 'gpu/drm/display/drm_display_helper.ko',
                  'gpu/drm/mediatek/mediatek-drm.ko']:
         found = sorted(package.glob('modules/lib/modules/*/kernel/drivers/' + path))
-        assert len(found) == 1, ('one module expected in the package', path, found)
+        # drm_panel is a module from Linux 7.4; up to 7.3 it is part of drm.
+        if path == 'gpu/drm/drm_panel.ko':
+            assert len(found) <= 1, ('at most one module expected in the package', path, found)
+        else:
+            assert len(found) == 1, ('one module expected in the package', path, found)
         modules += found
     # The station's init loads none of these; they ride along for the card's system.
     for name in OPTIONAL:

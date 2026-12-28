@@ -4,14 +4,14 @@
 # each user's ~/.config/noctalia once, so that cards from before it get the icon too; remove the link
 # to drop it. Lists replace those of 00-gemini.toml, so they are repeated whole.
 [bar.default]
-end = ["mobile", "network", "bluetooth", "volume", "battery"]
+end = ["gemini/input-method:indicator", "mobile", "network", "bluetooth", "volume", "battery"]
 
 [widget.mobile]
 type = "gemini/mobile:indicator"
 scale = 1.6
 
 [plugins]
-enabled = ["gemini/gnss", "gemini/mobile"]
+enabled = ["gemini/gnss", "gemini/input-method", "gemini/mobile"]
 
 # The Home tab's tiles, with the mobile network after Bluetooth. Without a modem its tile is left out.
 [[control_center.shortcuts]]

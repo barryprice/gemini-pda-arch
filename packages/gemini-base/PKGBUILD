@@ -4,8 +4,8 @@
 # Built by card/build-packages.sh, which stages here the boot image's audio-start and display-start, and
 # gemini-common's keymaps, hw-radio.conf and gemini-no-av1.user.js, so each file has one copy in the repository.
 pkgname=gemini-base
-pkgver=100
-pkgrel=2
+pkgver=105
+pkgrel=1
 pkgdesc='Gemini PDA hardware setup: drivers, sound, CPU profiles, charger, sleep, keyboard layouts'
 arch=('any')
 url='https://github.com/ixoo/gemini-pda-arch'

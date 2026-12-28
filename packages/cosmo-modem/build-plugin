@@ -18,7 +18,7 @@ shift 2
 
 work=$(mktemp -d)
 trap 'rm -r "$work"' EXIT
-cp -r "$source" "$work/source"
+cp -R "$source" "$work/source"
 mkdir "$work/source/src/plugins/mt6771"
 cp "$here/mm-plugin-mt6771.c" "$work/source/src/plugins/mt6771/"
 list=$work/source/src/plugins/meson.build

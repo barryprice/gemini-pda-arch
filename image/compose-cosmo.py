@@ -49,8 +49,10 @@ def ramdisk(parent, modules, builtin, tools, release):
     assert not private, ('a public parent holds', private)
     first = HERE/'release'
     files['init'] = (FILE | 0o755, (first/'init').read_bytes())
-    # backlight-policy knows the Gemini's backlight, keyboard and CPUs only.
-    inittab = [line for line in (first/'inittab').read_text().splitlines(True) if 'backlight-policy' not in line]
+    # backlight-policy knows the Gemini's backlight, keyboard and CPUs only, and remote-shell its USB address
+    # and serial switch.
+    inittab = [line for line in (first/'inittab').read_text().splitlines(True)
+               if 'backlight-policy' not in line and 'remote-shell' not in line]
     files['etc/inittab'] = (FILE | 0o644, ''.join(inittab).encode())
     files['etc/profile'] = (FILE | 0o644, (first/'profile').read_bytes())
     files['etc/passwd'] = (FILE | 0o644, b'root:x:0:0:root:/root:/bin/sh\n')

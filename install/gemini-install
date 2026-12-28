@@ -379,16 +379,17 @@ You need about 1.5 GB of download, the charger connected, and 10 to 30 minutes,
 depending on your network.
 
 TEXT
-# What panel the loader reports: the desktop works with the NT36672 and, in this release, not with the
-# SSD2092 (see the README). This is the loader's hint from tag_videolfb, not a silicon read.
+# What panel the loader reports: the desktop works with the NT36672, and the SSD2092 has drivers that no
+# real one has run yet (see the README). This is the loader's hint from tag_videolfb, not a silicon read.
 lcm=$(grep -ao 'aeon_[a-z0-9_]*' /proc/device-tree/chosen/atag,videolfb 2>/dev/null | head -n 1)
 case $lcm in
 *ssd2092*)
 	printf 'This %s reports the SSD2092 screen panel (%s).\n' "$short" "$lcm"
 	# The Cosmo's screen driver looks at the panel's name too, and then switches the Cosmo off.
 	[ "$device" != cosmo ] || die 'the new system does not have the driver for it yet, and would switch the Cosmo off at each start. Nothing was changed'
-	printf 'This release does not drive it: once the graphical system starts, the screen shows stripes.\n'
-	printf 'Continue only if you mean to work on that support. Type SSD2092 to go on: '
+	printf 'Its drivers are new and not tested on a real one: once the graphical system starts, the screen may\n'
+	printf 'show stripes. Then switch the Gemini off. Its touchscreen may not work either.\n'
+	printf 'Continue only if you want to test it. Type SSD2092 to go on: '
 	read -r answer
 	[ "$answer" = SSD2092 ] || die 'stopped; nothing was changed'
 	;;

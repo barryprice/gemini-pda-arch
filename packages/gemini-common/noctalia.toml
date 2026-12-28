@@ -24,7 +24,8 @@ font_scale = 1.3
 # the same panel"): the network, bluetooth, volume and battery icons open it.
 start  = ["clock", "workspaces"]
 center = []
-end    = ["network", "bluetooth", "volume", "battery"]
+# The input method first (gemini-common's plugin); its icon hides itself without fcitx5.
+end    = ["gemini/input-method:indicator", "network", "bluetooth", "volume", "battery"]
 
 [widget.clock]
 vertical_format = "{:%H\n%M}"
@@ -47,6 +48,10 @@ warning_threshold = 20
 [widget.network]
 show_label = false
 scale = 1.6
+
+# A letter, not an icon.
+[widget."gemini/input-method:indicator"]
+scale = 1.3
 
 [widget.bluetooth]
 show_label = false
@@ -93,7 +98,7 @@ battery_plugged = "/usr/lib/gemini/idle-timeout"
 # listed. The Home tab shows six tiles: the defaults without the power-profile tile, since
 # the Power tab has that control, and with GPS after Bluetooth.
 [plugins]
-enabled = ["gemini/gnss"]
+enabled = ["gemini/gnss", "gemini/input-method"]
 
 [[plugins.source]]
 name = "official"

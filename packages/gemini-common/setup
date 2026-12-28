@@ -42,7 +42,7 @@ def rows(path):
 # the one after, Z to M and the full stop, the comma, and Alt. setup.qml places them.
 KEYS = [*range(2, 12), *range(16, 26), *range(30, 39), 40, *range(44, 51), 52, 51, 56]
 # What is printed for keys that type nothing: pictures of noctalia-tabler.ttf.
-PICTURES = {"XF86AudioPrev": "\uf697", "XF86AudioNext": "\uf696", "XF86AudioPlay": "\uf691", "XF86AudioMute": "\ued16",
+PICTURES = {"XF86AudioPrev": "\uf697", "XF86AudioNext": "\uf696", "XF86AudioPlay": "\uf691", "XF86AudioMute": "\ued16", "XF86AudioMicMute": "\ued16",
             "XF86AudioLowerVolume": "\ueb4f\u2212", "XF86AudioRaiseVolume": "\ueb4f+", "XF86MonBrightnessDown": "\ueb7e\u2212",
             "XF86MonBrightnessUp": "\ueb7e+", "XF86UWB": "\ueb6f", "XF86TopMenu": "\ueaba", "XF86TaskPane": "\ueef6",
             "Print": "\ueaea", "XF86Option": "Sym", "Eisu_toggle": "\u82f1\u6570", "Hiragana_Katakana": "\u304b\u306a",

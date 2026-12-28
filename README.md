@@ -38,16 +38,19 @@ installer shows what each one holds now. Choose the one whose system you don't n
 `restore` puts it back. The installer never replaces the only copy of the Gemian that you run it from.
 
 **Screen panel.** Geminis have been seen with two different screen modules, and at start the loader records
-which one it found. Only the Novatek NT36672 works with this release: on an SSD2092 unit the screen shows
-stripes once the native display loads, though the loader's text console before that, and the package-install
-page, work. In Gemian, check which this Gemini has:
+which one it found. The kernel reads that and drives the one that is there. In Gemian, check which this
+Gemini has:
 
     tr -d '\0' < /proc/device-tree/chosen/atag,videolfb | strings
 
-`aeon_nt36672_fhd_dsi_vdo_x600_xinli` is supported. `aeon_ssd2092_fhd_dsi_solomon` is not: please don't
-install unless you mean to work on that support. [Display and panel](https://github.com/ixoo/gemini-pda-mainline/blob/main/docs/hardware/display-panel.md)
-has the details.
+- `aeon_nt36672_fhd_dsi_vdo_x600_xinli`, a Novatek NT36672, works: it is the one that the system is made on.
+- `aeon_ssd2092_fhd_dsi_solomon`, a Solomon SSD2092, is **new in v2.5.0 and not tested on a real one yet**.
+  If the screen shows stripes, switch the Gemini off and please
+  [say so](https://github.com/ixoo/gemini-pda-arch/issues/5). Its touchscreen has a new driver too, just as
+  untested: if it does nothing, use the keyboard or a mouse.
 
+[Display and panel](https://github.com/ixoo/gemini-pda-mainline/blob/main/docs/hardware/display-panel.md)
+has the details.
 
 1. Read the [safety rules](https://github.com/ixoo/gemini-pda-mainline/blob/main/docs/SAFETY.md) and
    back up your Gemini.
@@ -213,7 +216,7 @@ openssl pkeyutl -verify -pubin -inkey gemini-mldsa.pub -rawin \
 | Path | What it does |
 | --- | --- |
 | [install/](install) | What runs on the Gemini: the installer, the first start's package step, and the copy of the firmware from Gemian |
-| [packages/](packages) | Arch recipes: `gemini-common` (first start, power, desktop defaults, for both devices), `gemini-japanese` (Japanese typing and font, installed when Japanese or its keyboard is chosen), `gemini-base` (the Gemini's own part of that), `linux-gemini` (the kernel, and its headers), `gemini-boot` (the boot image, which holds that kernel, and its writer), the GNSS daemon, the VA-API video driver, and patched Umbriel, Noctalia, libcamera, libplacebo and mpv. For the Cosmo: `cosmo-base`, `linux-cosmo`, `cosmo-boot` and `cosmo-modem` |
+| [packages/](packages) | Arch recipes: `gemini-common` (first start, power, desktop defaults, for both devices), `gemini-japanese` (Japanese typing and font, installed when Japanese or its keyboard is chosen), `gemini-base` (the Gemini's own part of that), `linux-gemini` (the kernel, and its headers), `gemini-boot` (the boot image, which holds that kernel, and its writer), the GNSS daemon, the VA-API video driver, another Japanese font, and patched Umbriel, Noctalia, libcamera, libplacebo and mpv. For the Cosmo: `cosmo-base`, `linux-cosmo`, `cosmo-boot` and `cosmo-modem` |
 | [card/](card) | Builds, signs and publishes the packages and the pacman repository; also a script that takes the firmware from Planet Computers' own download |
 | [image/](image) | Builds the boot image: a kernel, a device tree and a small system in memory that starts the card |
 | [image/release/](image/release) | The public version of that small system, from Alpine Linux packages |
@@ -264,7 +267,17 @@ Linux ARM's, and opens an issue when one is behind or needs a library that Arch 
 
 ## Build it yourself
 
-All of it needs an arm64 Linux host.
+On an arm64 Linux host, `sudo card/build-packages.sh CACHE OUTPUT` builds every package, in an Arch Linux ARM
+root of its own. On an x86_64 host with rootless Docker and buildx, `card/build-packages-container.sh CACHE
+OUTPUT [PACKAGE...]` builds the same target packages in a privileged builder container: it builds the
+host-tools image with buildx, extracts static `qemu-aarch64` from `multiarch/qemu-user-static`, and
+registers it in the container's own binfmt_misc so the target chroot runs under QEMU user emulation. Pass
+`LOCAL_LINUX_REPO=/path/to/gemini-pda-linux` (default: the sibling checkout) to build `linux-gemini` from
+a local commit that is not on GitHub yet. Emulation is slow for the kernel compile, so prefer the managed
+x86_64 cross build (`gemini-pda-linux/scripts/kernel build`) and pass its artifact directory as
+`PREBUILT_LINUX=~/artifacts/gemini-pda/linux-7.4-gemini-HASH`: `linux-gemini` is then packaged from
+those native aarch64 outputs without compiling the kernel under QEMU (the prebuilt mode produces
+`linux-gemini` only; `linux-gemini-headers` comes from a normal build).
 
 1. `sudo card/build-packages.sh CACHE OUTPUT` builds every package, in an Arch Linux ARM root of its own.
    `gemini-boot` gets its boot image from `linux-gemini`, and `cosmo-boot` from `linux-cosmo`, through

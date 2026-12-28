@@ -4,7 +4,7 @@
 # device.conf. Paths, units and the gemini command have the Gemini's name on both.
 pkgname=gemini-common
 pkgver=100
-pkgrel=7
+pkgrel=8
 pkgdesc='Gemini PDA and Cosmo Communicator setup: first boot, Umbriel and Noctalia session, power, desktop defaults'
 arch=('aarch64')
 url='https://github.com/ixoo/gemini-pda-arch'
@@ -12,7 +12,7 @@ license=('MIT' 'OFL-1.1')
 makedepends=('gcc' 'systemd-libs' 'pango' 'pkgconf' 'ttf-dejavu')
 # umbriel, noctalia, libplacebo and mpv are built
 # from the directories beside this one; the rest comes from Arch Linux ARM.
-depends=('kmod' 'openssl' 'libxkbcommon' 'alsa-utils' 'iwd' 'iw' 'wireless-regdb' 'sudo' 'umbriel' 'noctalia>=5.8.0-1.2' 'upower' 'alsa-ucm-conf' 'pipewire' 'wireplumber' 'pipewire-pulse' 'pipewire-alsa' 'mesa' 'foot' 'ttf-dejavu'
+depends=('kmod' 'openssl' 'libxkbcommon' 'alsa-utils' 'iwd' 'iw' 'wireless-regdb' 'sudo' 'umbriel' 'noctalia>=5.8.0-1.4' 'upower' 'alsa-ucm-conf' 'pipewire' 'wireplumber' 'pipewire-pulse' 'pipewire-alsa' 'mesa' 'foot' 'ttf-dejavu'
          'cpupower'
          # first-login's notes.
          'libnotify'
@@ -41,8 +41,8 @@ optdepends=('perf: profiling' 'trace-cmd: tracing' 'powertop: what wakes the CPU
 backup=('etc/iwd/main.conf' 'etc/vconsole.conf' 'etc/geoclue/conf.d/95-gemini.conf'
         'etc/sudoers.d/10-gemini-wheel' 'etc/sudoers.d/20-gemini-cpus-dark' 'etc/gemini/battery-guard.conf'
         'etc/UPower/UPower.conf.d/50-gemini.conf' 'etc/mpv/mpv.conf')
-# The -base packages held these files before 100.
-conflicts=('power-profiles-daemon' 'tuned-ppd' 'gemini-base<100' 'cosmo-base<100')
+# The -base packages held these files: gemini-base until 104, cosmo-base until 99.
+conflicts=('power-profiles-daemon' 'tuned-ppd' 'gemini-base<105' 'cosmo-base<100')
 options=('!debug' '!strip')
 install=gemini-common.install
 source=(user-realtime.conf gemini-modules.service module-aliases gemini-audio.service display-boot gemini-display.service
@@ -63,8 +63,9 @@ source=(user-realtime.conf gemini-modules.service module-aliases gemini-audio.se
         progress-page.c cache-warm gemini-cache-warm.service gemini-cache-record.service
         gemini-cache-warm.hook mobile-plugin.toml mobile-service.luau mobile-indicator.luau
         mobile-look.luau mobile-panel.luau mobile-toggle.luau
-        mobile-en.json mobile-ja.json)
-sha256sums=(SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP
+        mobile-en.json mobile-ja.json input-method-plugin.toml input-method-indicator.luau ime-watch)
+sha256sums=(SKIP SKIP SKIP
+            SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP
             SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP
             SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP
             SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP)
@@ -166,6 +167,11 @@ package() {
     for file in en.json ja.json; do
         install -Dm644 "mobile-$file" "$plugin/translations/$file"
     done
+    # The input method in the bar: a letter that shows and switches it, hidden while fcitx5 does not run
+    # (gemini-japanese brings it).
+    install -Dm644 input-method-plugin.toml "$pkgdir/usr/share/noctalia/plugins/input-method/plugin.toml"
+    install -Dm644 input-method-indicator.luau "$pkgdir/usr/share/noctalia/plugins/input-method/indicator.luau"
+    install -Dm755 ime-watch "$pkgdir/usr/lib/gemini/ime-watch"
     install -Dm755 battery-guard "$pkgdir/usr/lib/gemini/battery-guard"
     install -Dm644 battery-guard.conf "$pkgdir/etc/gemini/battery-guard.conf"
     install -Dm644 gemini-battery-guard.service "$pkgdir/usr/lib/systemd/system/gemini-battery-guard.service"

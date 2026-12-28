@@ -23,12 +23,14 @@ fi
 # The Japanese keys always type Latin letters here, and gemini-japanese's input method turns them into
 # Japanese: so the groups are English first on both devices, both Shift keys don't change to the plain
 # kana, which could not become kanji, and the three printed keys are those that Japanese keyboards have.
+# Fn+T mutes the microphone, as printed there.
 # The kana stay in the file for the setup's picture of the keys.
 sed -i -e '/^xkb_symbols "jp"/,/^};/ {
     /shifts_toggle/d
     /key <LALT>/ s/ISO_\(First\|Last\)_Group/Eisu_toggle/g
     /key <AB08>/ s/ISO_\(First\|Last\)_Group/Hiragana_Katakana/g
     /key <AD01>/ s/ISO_\(Next\|Prev\)_Group/Zenkaku_Hankaku/g
+    /key <AD05>/ s/XF86AudioMute/XF86AudioMicMute/g
 }' "$layouts"
 [ "$xkb" != gemini ] || sed -i -e '/^xkb_symbols "jp"/,/^};/ { /key <LALT>/ n; s/Group1/Group0/; s/Group2/Group1/; s/Group0/Group2/ }' "$layouts"
 install -Dm644 "$layouts" "$pkgdir/usr/share/xkeyboard-config-2/symbols/planet_vndr/$xkb"

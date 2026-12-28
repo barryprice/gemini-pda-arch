@@ -5,7 +5,7 @@
 # nobody else downloads it. Everything but the kana part is Arch's.
 pkgname=gemini-japanese
 pkgver=1
-pkgrel=1
+pkgrel=2
 pkgdesc='Japanese input and font for the Gemini PDA and the Cosmo Communicator'
 arch=('aarch64')
 url='https://github.com/ixoo/gemini-pda-arch'
