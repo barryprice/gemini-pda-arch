@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: MIT
+# Not enabled: mt6797-modem.py starts this while mobile data is on. Without it a Gemini 4G keeps its
+# deep sleep, which the kernel refuses while the modem runs.
 [Unit]
 Description=Register the Gemini's MD1 modem calibration and start the modem once
 After=local-fs.target systemd-modules-load.service systemd-udevd.service
-Before=network.target
 ConditionPathExists=/dev/mt6797-md1-fs-provider
 
 [Service]
@@ -10,6 +11,3 @@ Type=oneshot
 RemainAfterExit=yes
 TimeoutStartSec=30
 ExecStart=/usr/lib/gemini/gemini-modem-calibration
-
-[Install]
-WantedBy=multi-user.target

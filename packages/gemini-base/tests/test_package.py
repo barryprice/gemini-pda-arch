@@ -42,6 +42,16 @@ class Package(unittest.TestCase):
         for unit in ("gemini-modem.service", "gemini-modem-calibration.service"):
             self.assertIn("ConditionPathExists=/dev/mt6797-md1-fs-provider", (BASE / unit).read_text())
 
+    def test_the_modem_is_not_started_at_boot(self):
+        # Only mt6797-modem.py may start it, while mobile data is on.
+        wants = re.findall(r"target\.wants/(gemini-modem[a-z-]*\.service)", PKGBUILD)
+        self.assertEqual(wants, ["gemini-modem.service"])
+        self.assertNotIn("[Install]", (BASE / "gemini-modem-calibration.service").read_text())
+        others = [path.name for path in BASE.iterdir() if path.suffix in (".service", ".target", ".rules", ".install")
+                  and path.name != "gemini-modem-calibration.service"
+                  and "gemini-modem-calibration" in path.read_text()]
+        self.assertEqual(others, [])
+
     def test_the_conf_names_the_daemons_files(self):
         c = conf()
         self.assertEqual(c["BACKEND"], "data")

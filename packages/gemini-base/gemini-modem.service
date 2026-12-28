@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 [Unit]
 Description=Mobile data on the Gemini 4G: connect at boot, reconnect, show the state
-After=gemini-modem-calibration.service network.target
+After=network.target
 # Only on a Gemini 4G with its boot image: the kernel makes this device only there.
 ConditionPathExists=/dev/mt6797-md1-fs-provider
 

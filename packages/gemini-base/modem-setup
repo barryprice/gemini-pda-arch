@@ -23,6 +23,7 @@ SWITCH = ([os.environ["GEMINI_MODEM_SWITCH"]] if "GEMINI_MODEM_SWITCH" in os.env
           else ["sudo", "-n", "/usr/lib/gemini/modem-switch"])
 FAILURES = {
     "no-sim": "No SIM found. Put it in, then try again.",
+    "no-modem": "No modem to start. For a Gemini 4G, see its part of the README.",
     "pin": "This SIM asks for a PIN, which is not supported here.",
     "no-signal": "No connection after 90 s. Out of reach, or the wrong connection.",
     "modem": "The modem does not answer. Restart the Gemini.",

@@ -33,19 +33,36 @@ class Case(unittest.TestCase):
                 "OPTIONS": self.dir / "modem-options.json", "LOCK": self.dir / "lock",
                 "WANT": self.dir / "want", "STATE": self.dir / "run" / "mobile-data.json",
                 "AT_PORT": str(self.dir / "port"), "WwanAT": lambda path: self.at,
+                "PROVIDER": self.dir / "provider", "TRIED": self.dir / "tried", "run_starter": self.starter,
                 "configure_interface": lambda ipv4, dns: setattr(self, "up", True),
                 "teardown_interface": self.teardown, "is_connected": lambda: self.up,
+                "follow_wifi": lambda: None,
                 "enable_daemon": lambda: None, "require_root": lambda: None}.items():
             patch = mock.patch.object(m, name, value)
             patch.start()
             self.addCleanup(patch.stop)
         (self.dir / "port").touch()
+        m.PROVIDER.touch()
         self.at = FakeAT([RAKUTEN])
         self.addCleanup(self.check_no_secrets)
         for redirect in (contextlib.redirect_stdout, contextlib.redirect_stderr):
             context = redirect(self.output)
             context.__enter__()
             self.addCleanup(context.__exit__, None, None, None)
+
+    def starter(self):
+        """What gemini-modem-calibration does; a test can set self.starts."""
+        self.asked = getattr(self, "asked", 0) + 1
+        starts = getattr(self, "starts", "port")
+        if starts:
+            m.TRIED.touch()
+        if starts == "port":
+            (self.dir / "port").touch()
+
+    def modem_off(self):
+        """As after a boot: the kernel can start the modem, and nothing has yet."""
+        (self.dir / "port").unlink(missing_ok=True)
+        self.asked = 0
 
     def teardown(self):
         self.at.log.append("teardown")
@@ -175,9 +192,12 @@ class On(Case):
         self.off(fake_at.sim("440100000000005", "98180000000000000050", spn_raw="0180697D5929"))
         self.assertEqual(m.switch_on()["operator"], "44010")
 
-    def test_missing_port(self):
-        (self.dir / "port").unlink()
-        self.assertEqual(m.switch_on()["reason"], "modem")
+    def test_a_modem_that_was_tried_but_gives_no_port(self):
+        self.modem_off()
+        self.starts = "nothing"
+        for _ in range(2):
+            self.assertEqual(m.switch_on()["reason"], "modem")
+        self.assertEqual((self.asked, self.state()["reason"]), (1, "modem"))
 
     def test_damaged_config(self):
         m.PROFILE.write_bytes(b"")
@@ -191,6 +211,106 @@ class On(Case):
         self.assertEqual(m.switch_off()["reason"], "config")
         self.assertFalse(self.at.radio)
         self.assertEqual(m.PROFILE.read_bytes(), b"")
+
+
+class Start(Case):
+    """The modem is off until it is asked for."""
+
+    def setUp(self):
+        super().setUp()
+        self.modem_off()
+
+    def test_on_starts_the_modem_once(self):
+        self.assertEqual(m.switch_on()["result"], "connected")
+        m.switch_off()
+        m.switch_on()
+        self.assertEqual(self.asked, 1)
+
+    def test_list_starts_it_too(self):
+        self.off(IIJ_A)
+        self.assertEqual(m.switch_list()["result"], "choose")
+        self.assertEqual(self.asked, 1)
+
+    def test_off_does_not(self):
+        self.assertEqual(m.switch_off(), {"result": "off"})
+        self.assertEqual((self.asked, self.state()["state"], m.PROFILE.exists()), (0, "off", False))
+        m.PROFILE.write_text(json.dumps(V1))
+        m.switch_off()
+        self.assertEqual((self.asked, self.state()["state"]), (0, "off"))
+
+    def test_nothing_to_start(self):
+        for has_driver in (True, False):
+            if not has_driver:
+                m.PROVIDER.unlink()
+            self.starts = None  # no partitions, or no md/ in them
+            self.assertEqual(m.switch_on()["reason"], "no-modem")
+            self.assertFalse(m.STATE.exists())
+            self.assertFalse(m.PROFILE.exists())
+        self.assertEqual(self.asked, 1)
+
+    def test_the_first_boot_leaves_it_off_and_shows_the_icon(self):
+        self.assertIsNone(m.daemon_step(m.Memory()))
+        self.assertEqual((self.asked, self.state()["state"], self.at.log), (0, "off", []))
+
+    def test_off_on_another_gemini_shows_no_icon(self):
+        m.PROVIDER.unlink()
+        self.assertEqual(m.switch_off(), {"result": "off"})
+        self.assertFalse(m.STATE.exists())
+
+
+class IPv6(unittest.TestCase):
+    """The kernel's settings for wwan0. What they do was tried with a stand-in network."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.settings = Path(folder.name) / m.IFNAME
+        self.settings.mkdir()
+        (self.settings / "disable_ipv6").write_text("0\n")
+        self.routes = [("", m.IFNAME)]
+        self.first = None
+        for name, value in {"IPV6_SETTINGS": self.settings, "resolved_active": lambda: False,
+                            "iface_ipv4": lambda: [], "run_ip": lambda args: None, "run_checked": self.checked,
+                            "default_routes": lambda: self.routes, "RESOLV_CONF": Path(folder.name) / "dns"}.items():
+            patch = mock.patch.object(m, name, value)
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def checked(self, *_command):
+        if self.settings.exists():
+            self.first = self.first or self.read("disable_ipv6")
+
+    def read(self, name):
+        return (self.settings / name).read_text().strip()
+
+    def test_on_and_off(self):
+        m.configure_interface("100.64.0.10", ["192.0.2.53"])
+        # Off while the interface goes up, then on: it asks the network anew, for this connection.
+        self.assertEqual((self.first, self.read("disable_ipv6"), self.read("ra_defrtr_metric")), ("1", "0", m.ROUTE_METRIC))
+        m.teardown_interface()
+        self.assertEqual(self.read("disable_ipv6"), "1")
+
+    def test_off_while_wifi_is_connected(self):
+        self.routes.append(("192.168.1.1", "wlan0"))
+        m.configure_interface("100.64.0.10", [])
+        self.assertEqual(self.read("disable_ipv6"), "1")
+        self.routes.pop()
+        m.follow_wifi()
+        self.assertEqual(self.read("disable_ipv6"), "0")
+        self.routes.append(("192.168.1.1", "wlan0"))
+        m.follow_wifi()
+        self.assertEqual(self.read("disable_ipv6"), "1")
+
+    def test_it_is_not_asked_again_without_a_change(self):
+        with mock.patch.object(m, "set_ipv6", side_effect=AssertionError("again")):
+            m.follow_wifi()
+
+    def test_a_kernel_without_it(self):
+        (self.settings / "disable_ipv6").unlink()
+        self.settings.rmdir()
+        m.configure_interface("100.64.0.10", [])
+        m.teardown_interface()
+        self.assertFalse(self.settings.exists())
 
 
 class Use(Case):
@@ -466,9 +586,34 @@ class Daemon(Case):
         return pause
 
     def test_boot_connects(self):
+        self.modem_off()
         m.PROFILE.write_text(json.dumps(V1))
         self.step()
-        self.assertEqual((self.up, self.state()["state"]), (True, "connected"))
+        self.assertEqual((self.asked, self.up, self.state()["state"]), (1, True, "connected"))
+
+    def test_boot_after_a_sim_connected(self):
+        m.switch_on()
+        self.up = False
+        m.STATE.unlink()
+        self.modem_off()
+        self.step()
+        self.assertEqual((self.asked, self.up, self.state()["state"]), (1, True, "connected"))
+
+    def test_boot_with_off_leaves_the_modem_off(self):
+        m.switch_on()
+        m.switch_off()
+        m.STATE.unlink()
+        self.modem_off()
+        self.assertIsNone(self.step())
+        self.assertEqual((self.asked, self.state()["state"], self.state()["operator"]), (0, "off", "Rakuten"))
+
+    def test_boot_before_a_connection_was_chosen(self):
+        self.off(IIJ_A)
+        self.assertEqual(m.switch_on()["result"], "choose")
+        m.STATE.unlink()
+        self.modem_off()
+        self.step()
+        self.assertEqual((self.asked, self.state()["state"]), (1, "choose"))
 
     def test_no_sim_is_retried_but_choose_is_not(self):
         m.PROFILE.write_text(json.dumps(V1))
@@ -592,15 +737,20 @@ class Daemon(Case):
         self.assertEqual((self.state()["state"], self.state()["reason"], self.at.log), ("failed", "config", []))
         self.assertEqual(m.PROFILE.read_bytes(), b"")
 
-    def test_no_port(self):
-        (self.dir / "port").unlink()
-        m.STATE.parent.mkdir()
-        m.STATE.write_text("{}")
-        begin = self.clock.now
-        while self.step() is not None:
-            self.assertLess(self.clock.now - begin, 200)
-        self.assertGreaterEqual(self.clock.now - begin, 180)
-        self.assertFalse(m.STATE.exists())
+    def test_a_start_that_gives_no_port_ends_the_service(self):
+        self.modem_off()
+        self.starts = "nothing"
+        m.PROFILE.write_text(json.dumps(V1))
+        self.step()
+        self.assertIsNone(self.step())
+        self.assertEqual((self.asked, self.state()["state"], self.state()["reason"]), (1, "failed", "modem"))
+
+    def test_a_kernel_without_the_driver(self):
+        self.modem_off()
+        m.PROVIDER.unlink()
+        m.PROFILE.write_text(json.dumps(V1))
+        self.assertIsNone(self.step())
+        self.assertEqual((self.asked, m.STATE.exists()), (0, False))
 
     def test_port_that_goes_away(self):
         self.step()

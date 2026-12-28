@@ -1,6 +1,7 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT
-# Register this unit's own MD1 calibration once per boot.
+# Register this unit's own MD1 calibration, at most once per boot: mt6797-modem.py asks for it when
+# mobile data goes on, or at a start where it was left on.
 #
 # The three stock eMMC partitions (nvdata, protect1, protect2) are only read,
 # as read-only ext4 with noload so nothing is replayed or written. Their md/

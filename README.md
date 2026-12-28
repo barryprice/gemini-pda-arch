@@ -136,9 +136,9 @@ sudo gemini boot write
 
 To stop loading it, do the same with `wifi`. Either way, it takes effect at the next start.
 
-With the 4G image, each start reads this unit's own stock `nvdata`, `protect1` and `protect2` partitions
-read-only, registers the calibration in RAM and starts the modem once; nothing needs to be copied from Gemian
-or uploaded.
+**The modem is off until mobile data goes on**, so until then the Gemini keeps its deep sleep. Turning it on reads
+this unit's own stock `nvdata`, `protect1` and `protect2` partitions read-only, registers the calibration in RAM and
+starts the modem; nothing needs to be copied from Gemian or uploaded.
 
 **Mobile data** has an icon in the bar, a tile and a Mobile tab in the control centre, as on the Cosmo: the signal,
 or crossed out when it is off. The tile, the tab's switch and Fn+F switch mobile data on or off; the tab's
@@ -147,7 +147,8 @@ or crossed out when it is off. The tile, the tab's switch and Fn+F switch mobile
 Each time it goes on, the SIM is read again. A SIM that worked before gets its own settings back, and a SIM
 with only one possible connection is connected at once. For the others, choose your plan from the list, or enter
 the APN by hand. Nothing is ever tried with the settings of another SIM. After putting in another SIM, switch
-mobile data off and on; no restart is needed. Off switches the radio off as well, and stays off after a restart.
+mobile data off and on; no restart is needed. Off switches the radio off as well. The modem itself then runs on without
+it until you restart the Gemini, because the driver can't stop it; after the restart it is not started at all.
 
 From a terminal or a script:
 
@@ -171,11 +172,13 @@ It connects again with that value and, if that works, keeps it in `/etc/gemini/m
 write that file yourself, as `{"erat": "3,4"}`, and switch mobile data off and on. Delete it to go back to the
 default. If the file has a mistake, the default is used, and `gemini modem status` says so.
 
-Wi-Fi is preferred while both are on.
+Wi-Fi is preferred while both are on, for IPv6 as well: 4G gets IPv6 only while nothing else is connected. So where
+Wi-Fi has only IPv4, nothing goes over 4G for it. After Wi-Fi comes or goes, this takes up to 10 seconds.
 The list of connections comes from LineageOS and Android (Apache-2.0) and is updated by hand with
 `card/update-carriers.py`; only Rakuten Mobile and IIJmio were tried on a Gemini. Voice, SMS, eSIM, CDMA and SIM
 PIN are not supported, and while the modem is on, the Gemini sleeps with s2idle, which costs more battery than deep
-sleep. All of this was tested on one Gemini 4G with Linux 7.3.8, not yet with 7.4.
+sleep. The connection was tested on one Gemini 4G with Linux 7.3.8. Linux 7.4, starting the modem only when it is
+wanted, and IPv6 over 4G were not tried on a Gemini yet.
 
 **The Gemini's own commands** are under one name, `gemini`. `gemini help` lists them, and `gemini help --json`
 gives the same list as data, for scripts and agents. They were renamed once; [MIGRATING.md](MIGRATING.md) has the

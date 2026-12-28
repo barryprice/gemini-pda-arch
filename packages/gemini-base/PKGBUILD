@@ -78,12 +78,12 @@ package() {
     # The firmware and the device's Wi-Fi record (WIFI.storage) are copied in by gemian-firmware,
     # outside any package; the root never mounts nvdata.
     install -dm755 "$pkgdir/usr/lib/firmware/mediatek/mt6797"
-    # The Gemini 4G's modem. The MD1 calibration loader and its one-shot boot service, and the
-    # connection daemon, run only where the kernel made /dev/mt6797-md1-fs-provider, which it does
-    # only with a Gemini 4G's boot image (gemini-boot's boot2-4g.img).
+    # The Gemini 4G's modem. The MD1 calibration loader and its one-shot service, and the connection
+    # daemon, run only where the kernel made /dev/mt6797-md1-fs-provider, which it does only with a
+    # Gemini 4G's boot image (gemini-boot's boot2-4g.img). The loader's service is not enabled:
+    # mt6797-modem.py starts it while mobile data is on.
     install -Dm755 -t "$pkgdir/usr/lib/gemini" gemini-modem-calibration md1-fs-register.py mt6797-modem.py modem-switch
     install -Dm644 gemini-modem-calibration.service "$units/gemini-modem-calibration.service"
-    ln -s ../gemini-modem-calibration.service "$units/multi-user.target.wants/gemini-modem-calibration.service"
     install -Dm755 -t "$pkgdir/usr/lib/gemini/cmd" modem-connect modem-disconnect modem-status modem-setup
     install -Dm644 -t "$pkgdir/usr/lib/gemini" modem_carriers.py modem_store.py carriers.json carrier-hints.json
     install -Dm644 carriers.LICENSE "$pkgdir/usr/share/licenses/$pkgname/carriers.LICENSE"

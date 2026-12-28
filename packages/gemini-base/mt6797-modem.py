@@ -6,8 +6,12 @@ This is behind `gemini modem connect`, `disconnect`, `status` and `setup`, and t
 gemini-modem service. It implements the sequence verified on the Gemini 4G (X25) with
 Rakuten Mobile and IIJmio KDDI SIMs, including MediaTek's AT+EGTYPE=4 attach, APN and
 authentication setup, CCMNI binding and wwan0 address, default route and DNS configuration.
-The modem must already have been started by the unit's own calibration registration
-(gemini-modem-calibration.service).
+
+The modem runs only while it is wanted, because the Gemini has no deep sleep with it: at a start
+only if mobile data was left on, otherwise once it goes on. start_modem() has the unit's own
+calibration registered then (gemini-modem-calibration.service), which the kernel allows once in
+each boot. Nothing can stop a started modem, so after "off" it stays on without its radio until
+the Gemini restarts.
 
 Each time mobile data goes on, the SIM is read again and its own settings are used: those it
 connected with before, or the only ones that fit it in the bundled list. Otherwise the user
@@ -49,6 +53,10 @@ DEFAULT_ERAT = "3,4"
 LOCK = Path("/run/gemini-modem.lock")
 WANT = Path("/run/gemini-modem.want")
 STATE = Path("/run/gemini/mobile-data.json")
+# The kernel's side of the calibration, and the mark of gemini-modem-calibration that it tried.
+PROVIDER = Path("/dev/mt6797-md1-fs-provider")
+TRIED = Path("/run/gemini/modem-cold-start-tried")
+IPV6_SETTINGS = Path("/proc/sys/net/ipv6/conf") / IFNAME
 CARRIERS = Path(__file__).resolve().parent
 # The Gemini has no font for Japanese and Chinese.
 NO_FONT = re.compile("[\u3000-\u30ff\u3400-\u9fff\uac00-\ud7af\uff00-\uffef]")
@@ -60,6 +68,10 @@ class ModemError(RuntimeError):
 
 
 class ATError(ModemError):
+    pass
+
+
+class NoModem(ModemError):
     pass
 
 
@@ -292,7 +304,31 @@ def run_checked(*command: str) -> None:
         raise ModemError(f"{command[0]} {command[1]}: failed")
 
 
+def set_ipv6(on: bool) -> None:
+    """IPv6 on wwan0. The network gives the address and the route when the interface asks, which
+    it does each time this goes on."""
+    try:
+        if on:
+            (IPV6_SETTINGS / "ra_defrtr_metric").write_text(ROUTE_METRIC)
+        (IPV6_SETTINGS / "disable_ipv6").write_text("0" if on else "1")
+    except OSError:
+        pass  # a kernel without IPv6, or no wwan0
+
+
+def follow_wifi() -> None:
+    """IPv6 over 4G only while nothing else is connected. The metric is not enough for that:
+    where Wi-Fi has only IPv4, every IPv6 address would be reached over 4G, and paid for."""
+    on = all(dev == IFNAME for _via, dev in default_routes())
+    try:
+        changed = (IPV6_SETTINGS / "disable_ipv6").read_text().strip() != ("0" if on else "1")
+    except OSError:
+        return
+    if changed:
+        set_ipv6(on)
+
+
 def configure_interface(ipv4: str, dns: list[str]) -> None:
+    set_ipv6(False)
     run_checked("ip", "link", "set", "dev", IFNAME, "up")
     for old in iface_ipv4():
         if old != ipv4:
@@ -300,6 +336,7 @@ def configure_interface(ipv4: str, dns: list[str]) -> None:
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     run_checked("ip", "addr", "replace", f"{ipv4}/32", "dev", IFNAME)
     run_checked("ip", "route", "replace", "default", "dev", IFNAME, "metric", ROUTE_METRIC)
+    follow_wifi()
     if not dns:
         return
     if resolved_active():
@@ -314,6 +351,7 @@ def configure_interface(ipv4: str, dns: list[str]) -> None:
 
 
 def teardown_interface() -> None:
+    set_ipv6(False)
     run_ip(["route", "del", "default", "dev", IFNAME])
     run_ip(["addr", "flush", "dev", IFNAME])
     if resolved_active():
@@ -479,6 +517,27 @@ def attach(at: WwanAT, profile: dict, erat: str, timeout: float,
     return {"ipv4": ipv4, "dns": dns, "cops": cops}
 
 
+def run_starter() -> None:
+    """Returns when the port is there, or 10 s after the start."""
+    subprocess.run(["systemctl", "start", "gemini-modem-calibration.service"],
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def start_modem(stop_check=None) -> None:
+    """Start the modem, unless it runs or was tried in this boot. Under the lock."""
+    if os.path.exists(AT_PORT) or TRIED.exists():
+        return
+    if PROVIDER.exists():
+        run_starter()
+    if not TRIED.exists():
+        raise NoModem("no modem to start: "
+                      + ("see /run/gemini/modem-status" if PROVIDER.exists() else "not the boot image of a Gemini 4G"))
+    for _ in range(20):
+        if os.path.exists(AT_PORT):
+            return
+        sleep_check(1.0, stop_check)
+
+
 def open_port() -> WwanAT:
     if not os.path.exists(AT_PORT):
         raise ModemError(f"{AT_PORT} is missing; the modem has not cold-started")
@@ -615,6 +674,7 @@ def connect_sim(request: dict | None = None, timeout: float = 90.0, erat: str | 
     data = modem_store.load(PROFILE)
     options = load_options()
     carriers = Carriers.load(CARRIERS)
+    start_modem(stop_check)
     at = open_port()
     apn, bars = "", None
     try:
@@ -667,7 +727,7 @@ def connect_sim(request: dict | None = None, timeout: float = 90.0, erat: str | 
         at.close()
 
 
-REASONS = ((modem_store.StoreError, "config"), (NoSim, "no-sim"), (SimLocked, "pin"),
+REASONS = ((modem_store.StoreError, "config"), (NoModem, "no-modem"), (NoSim, "no-sim"), (SimLocked, "pin"),
            (NoRegistration, "no-signal"), (SimChanged, "changed"), (InterruptedError_, "interrupted"))
 FAILURES = (OSError, ModemError, modem_store.StoreError, subprocess.CalledProcessError)
 
@@ -677,6 +737,8 @@ def failed(error: Exception) -> dict:
     reason = next((name for kind, name in REASONS if isinstance(error, kind)), "modem")
     if getattr(error, "unchanged", False):
         pass
+    elif reason == "no-modem":
+        STATE.unlink(missing_ok=True)  # and no icon in the bar
     elif reason == "no-sim":
         write_state("no-sim")
     elif reason != "interrupted":  # whoever interrupted writes the state
@@ -725,6 +787,7 @@ def switch_list() -> dict:
     def action():
         data = modem_store.load(PROFILE)
         carriers = Carriers.load(CARRIERS)
+        start_modem(wanted)
         at = open_port()
         connected = is_connected()
         try:
@@ -765,7 +828,7 @@ def switch_off() -> dict:
         try:
             at = open_port()
         except (OSError, ModemError):
-            teardown_interface()  # no modem, so nothing is on
+            teardown_interface()  # the modem doesn't run, so nothing is on
         else:
             try:
                 with contextlib.suppress(OSError, ATError):
@@ -776,7 +839,10 @@ def switch_off() -> dict:
                 at.close()
         if problem:
             raise problem
-        write_state("off", label)
+        if PROVIDER.exists():
+            write_state("off", label)
+        else:
+            STATE.unlink(missing_ok=True)
         return {"result": "off"}
     return switch(action)
 
@@ -793,6 +859,7 @@ def switch_forget() -> dict:
 
 FAILURE_TEXT = {
     "no-sim": "no SIM found; put it in, then try again",
+    "no-modem": "no modem to start; for a Gemini 4G, see its part of the README",
     "pin": "this SIM asks for a PIN, which is not supported",
     "no-signal": "no connection; out of reach, or the wrong APN",
     "modem": "the modem does not answer; restart the Gemini",
@@ -869,13 +936,13 @@ def cmd_status(args: argparse.Namespace) -> int:
         if os.path.exists(AT_PORT):
             print("at: run with sudo for registration status")
         else:
-            print("at: unavailable (modem not started or latched)")
+            print("at: unavailable (the modem is off, or did not start)")
     else:
         try:
             with Lock(blocking=False):
                 at = at_open()
                 if at is None:
-                    print("at: unavailable (modem not started or latched)")
+                    print("at: unavailable (the modem is off, or did not start)")
                 else:
                     try:
                         _, cpin = at.command("AT+CPIN?", 5)
@@ -926,7 +993,6 @@ def log(message: str) -> None:
 @dataclass
 class Memory:
     """What the service remembers between its steps."""
-    started: float | None = None
     port_seen: bool = False
     radio_checked: bool = False
     off_failure_told: bool = False
@@ -981,22 +1047,21 @@ def watch_connection(memory: Memory, label: str) -> None:
 def daemon_step(memory: Memory, stop_check=lambda: False) -> float | None:
     """Do what is due, and return the seconds until the next step, or None to end."""
     now = time.monotonic()
-    if memory.started is None:
-        memory.started = now
-    if not os.path.exists(AT_PORT):
-        if memory.port_seen:
-            write_state("failed", reason="modem")
-            return 10
-        if now - memory.started >= 180:
-            log("no modem; nothing to do")
-            STATE.unlink(missing_ok=True)
-            return None
-        return 5
-    memory.port_seen = True
+    if os.path.exists(AT_PORT):
+        memory.port_seen = True
+    elif memory.port_seen:
+        write_state("failed", reason="modem")
+        return 10
     try:
         with Lock(blocking=False):
             try:
+                if not memory.port_seen and not modem_is_due():
+                    return None
                 return with_modem(memory, now, stop_check)
+            except NoModem as error:
+                log(str(error))
+                failed(error)
+                return None
             except FAILURES as error:
                 if read_state().get("reason") != "config" and not getattr(error, "told", False):  # said once
                     log(f"failed: {error}")
@@ -1005,6 +1070,22 @@ def daemon_step(memory: Memory, stop_check=lambda: False) -> float | None:
                 return 10
     except BlockingIOError:
         return 5
+
+
+def modem_is_due() -> bool:
+    """Whether to start the modem without being asked, when it doesn't run. If not, the bar is
+    told what it can show, and the service ends; switching mobile data on starts it again."""
+    data = modem_store.load(PROFILE)
+    if TRIED.exists():
+        log("the modem did not start in this boot")
+        write_state("failed", modem_store.last_label(data), reason="modem")
+    elif not data["auto"]:
+        log("mobile data is off; so is the modem")
+        write_state("off", modem_store.last_label(data))
+    else:
+        log("starting the modem")
+        return True
+    return False
 
 
 def with_modem(memory: Memory, now: float, stop_check) -> float:
@@ -1027,6 +1108,7 @@ def with_modem(memory: Memory, now: float, stop_check) -> float:
         return 10
     memory.radio_checked = memory.off_failure_told = False
     if is_connected():
+        follow_wifi()
         if now >= memory.bars_at:
             memory.bars_at = now + 30
             watch_connection(memory, modem_store.last_label(data))

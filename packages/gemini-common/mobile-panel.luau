@@ -8,7 +8,7 @@ local look = require("./look.luau")
 local CAN_POWER_OFF = { flight = true, idle = true, pin = true, puk = true, silent = true, failed = true, ["no-sim"] = true }
 local HAS_HINT = { on = true, puk = true, crashed = true, stopped = true }
 local KNOWN_ERRORS = { pin = true, start = true, ["still-on"] = true, ["still-off"] = true, settings = true }
-local DATA_ERRORS = { ["no-sim"] = true, pin = true, ["no-signal"] = true, modem = true, config = true, changed = true, interrupted = true }
+local DATA_ERRORS = { ["no-sim"] = true, ["no-modem"] = true, pin = true, ["no-signal"] = true, modem = true, config = true, changed = true, interrupted = true }
 
 -- As Noctalia draws its own cards.
 local BORDER = if noctalia.getSetting("shell.card_borders") == false then nil else "outline_variant"

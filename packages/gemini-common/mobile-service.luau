@@ -120,7 +120,7 @@ end
 local function dataSwitch(on)
   failure, wanted = nil, on
   dataPublish()
-  noctalia.runAsync({ "sudo", "-n", conf.SWITCH, if on then "on" else "off" }, dataSwitched, 150000)
+  noctalia.runAsync({ "sudo", "-n", conf.SWITCH, if on then "on" else "off" }, dataSwitched, 210000) -- the modem may have to start first
 end
 
 local function dataSettings()

@@ -42,6 +42,7 @@
   "error.settings": "接続の設定を開けませんでした。",
   "error.data.no-sim": "SIMカードが見つかりません。挿してから、もう一度お試しください。",
   "error.data.pin": "このSIMカードはPINを求めますが、まだ対応していません。",
+  "error.data.no-modem": "起動できるモデムがありません。Gemini 4GではREADMEの説明を見てください。",
   "error.data.no-signal": "接続できません。圏外か、APNが違います。",
   "error.data.modem": "モデムが応答しません。Geminiを再起動してください。",
   "error.data.config": "モバイルデータの設定を読み書きできません。",

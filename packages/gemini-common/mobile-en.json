@@ -42,6 +42,7 @@
   "error.settings": "The connection settings could not be opened.",
   "error.data.no-sim": "No SIM card was found. Put it in, then try again.",
   "error.data.pin": "This SIM card asks for a PIN, which is not supported yet.",
+  "error.data.no-modem": "No modem to start. For a Gemini 4G, see its part of the README.",
   "error.data.no-signal": "No connection: out of reach, or the wrong APN.",
   "error.data.modem": "The modem does not answer. Restart the Gemini.",
   "error.data.config": "The settings of mobile data cannot be read or written.",
