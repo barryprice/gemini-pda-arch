@@ -32,14 +32,15 @@ New in this release:
 
 - **In the emulated Gemini,** with the kernel's display modules and each of the two screen names, and with none: the SSD2092 name gives that screen's timings, and the others give the NT36672's, equal to those of v2.4.1, on Linux 7.3.8 and on 7.4. The display also went off and on again with each. The emulator checks the settings, not a picture on a real screen.
 - **The SSD2092's touch, in the emulated Gemini,** against an imitation of its controller made from the same sources: one and two fingers, quick movements, a damaged message, a controller that resets, the screen off and on, and sleep. The NT36672's touch gave the same positions as before.
-- **On the author's Gemini, an NT36672,** with a trial build of the same change on Linux 7.3.8: it names its screen in the kernel log, no new display message came up against v2.4.1, the picture is right, the screen goes off and on with the lid, and touch works.
-- **On a real SSD2092:** not yet.
+- **On the author's Gemini, an NT36672,** with a build of these packages, installed with `pacman`: Linux 7.4 started at the first try, straight to the desktop. The kernel log names the screen, and no other display or touch message is new against 7.4 without this change. The picture is right, the screen goes off and on with the lid, also through a sleep, touch works with the same driver as before, and Wi-Fi connected.
+- **A new card, in the emulated Gemini:** the first start, its pages and the desktop, with a build of these packages. The emulated screen counts as an NT36672.
+- **On a real SSD2092:** neither the screen nor its touch yet.
 
 [v2.4.1](https://github.com/ixoo/gemini-pda-arch/releases/tag/v2.4.1) and [v2.4.0](https://github.com/ixoo/gemini-pda-arch/releases/tag/v2.4.0) say how their changes were tested.
 
 Apart from copying the Bluetooth record and saying which screen it found, the installer has not changed since [v2.3.0](https://github.com/ixoo/gemini-pda-arch/releases/tag/v2.3.0), whose notes say how it was tested. It was not run again on a Gemini with these packages. [v2.3.1](https://github.com/ixoo/gemini-pda-arch/releases/tag/v2.3.1) says how its changes were tested.
 
-`boot3` is untried on a real Gemini.
+A start from `boot3` has worked on one real Gemini, a 4G model with an SSD2092, with an earlier release.
 
 Before v2.1.0, whose installer differs only in the names of the files it uses:
 
@@ -48,6 +49,6 @@ Before v2.1.0, whose installer differs only in the names of the files it uses:
 - In the emulated Gemini: the first start of the card that the installer made, to the desktop, also after the power was cut while the packages installed; then updates, with the same refusals, and the writing of the boot image.
 - On the same Gemini: the same kernel patches and the same desktop, in daily use, from a boot image with more debugging options and a card set up by hand.
 
-Details are in the [test record](https://github.com/ixoo/gemini-pda-experiments/tree/main/2026-12-14-gemini-installer). `restore` has run on one real Gemini, after v2.1.0. Never tested on the 4G model, or on any other unit. If you try it, the [testing guide](https://github.com/ixoo/gemini-pda-mainline/blob/main/docs/TESTING_GUIDE.md) says what helps most, and how to report it.
+Details are in the [test record](https://github.com/ixoo/gemini-pda-experiments/tree/main/2026-12-14-gemini-installer). `restore` has run on one real Gemini, after v2.1.0. Beyond the author's Gemini, one 4G model has run an earlier release's installer, and its screen showed the stripes that this release is meant to end. If you try it, the [testing guide](https://github.com/ixoo/gemini-pda-mainline/blob/main/docs/TESTING_GUIDE.md) says what helps most, and how to report it.
 
 The [packages release](https://github.com/ixoo/gemini-pda-arch/releases/tag/packages) holds the packages and the sources of everything.
