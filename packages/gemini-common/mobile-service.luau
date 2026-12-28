@@ -1,7 +1,7 @@
 --!nonstrict
 -- Follows the modem for the icon and the panel, and does what the panel asks. It publishes "modem":
 --   { view = "hidden" | "off" | "starting" | "silent" | "flight" | "on" | "idle" | "pin" | "puk" | "no-sim" | "failed" | "crashed" | "stopped",
---     on, canSwitch, busy, signal, operator, technology, roaming, searching, tries, power, needsRestart, error }
+--     on, canSwitch, busy, experimental, signal, operator, technology, roaming, searching, tries, power, needsRestart, error }
 -- Two things are switched: a systemd service is the modem's power, and ModemManager its radio. Off
 -- means flight mode; the power goes with a button of the panel. After a crash a modem may need a restart
 -- of the device: its service leaves the file that CRASHED in modem.conf names. The switch is shown as
@@ -86,6 +86,7 @@ local function publish()
     noctalia.state.set("modem", out)
     return
   end
+  out.experimental = conf.EXPERIMENTAL == "yes"
   out.power = powered()
   if not out.power then
     out.needsRestart = needsRestart()

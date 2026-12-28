@@ -84,6 +84,21 @@ gemian_slot() {
 		return
 	done
 }
+# Whether this device has a modem that cosmo-modem can run, with all that it needs: the bootloader has
+# loaded its program without an error (ccci,modem_info_v2: at 12 its error, at 16 the version, at 28 the
+# modem's), and the settings that the modem asks for are on this device's own partitions.
+modem() { # NVDATA_FOLDER
+	[ "$device" = cosmo ] || return 1
+	info=/proc/device-tree/chosen/ccci,modem_info_v2
+	[ -r "$info" ] && [ "$(wc -c <"$info")" -ge 44 ] || return 1
+	[ "$(number "$info" 12) $(number "$info" 16) $(number "$info" 28)" = '0 2 0' ] || return 1
+	for name in nvdata protect1 protect2; do
+		dev=$(partition mmcblk0 "$name") || return 1
+		# The mark of an ext4 file system.
+		[ "$(dd if="$dev" bs=1 skip=1080 count=2 2>/dev/null | od -An -tx1 | tr -d ' ')" = 53ef ] || return 1
+	done
+	[ -n "$(find "$1/md" -type f 2>/dev/null | head -n 1)" ]
+}
 keys() { # PARTITION
 	case $1 in
 	boot) echo 'without the side key' ;;
@@ -148,7 +163,7 @@ C
 		--exclude './usr/lib/modules/*' --exclude './usr/lib/firmware/*'
 	rm "/card/var/tmp/$ARCH_TAR"
 
-	step 'Getting the packages (about 600 MB)'
+	step 'Getting the packages (about 500 MB)'
 	conf=/card/etc/pacman.conf
 	sed -i 's/^#\?IgnorePkg *=.*/IgnorePkg = linux-aarch64 linux-firmware* mkinitcpio*/' "$conf"
 	grep -qxF 'IgnorePkg = linux-aarch64 linux-firmware* mkinitcpio*' "$conf" || die "$conf has no IgnorePkg line"
@@ -181,10 +196,18 @@ C
 	# Japanese needs a font and an input method, which come along now; the setup would have to wait
 	# for the network.
 	[ "$layout" != jp ] && [ "$language" != ja ] || PACKAGES="$PACKAGES gemini-japanese"
+	# The mobile network's switch comes with the modem's package, only where there is a modem for it.
+	if modem /nvdata; then
+		PACKAGES="$PACKAGES cosmo-modem"
+		echo "This $short has a modem: the switch for it is installed, off. It is experimental."
+	fi
+	echo 'You have nothing to answer in this part: questions that appear here are answered by themselves.'
 	tries=0
+	# What pacman warns about, such as the packages left out above, is shown only if it fails.
 	# shellcheck disable=SC2086 # one word per package
 	until LD_PRELOAD=/usr/lib/access.so pacman --config /tmp/pacman.conf --root /card --dbpath /card/var/lib/pacman --gpgdir /tmp/keys \
-		--cachedir /card/var/cache/pacman/pkg --arch aarch64 --noconfirm --needed -Syuw $PACKAGES; do
+		--cachedir /card/var/cache/pacman/pkg --arch aarch64 --noconfirm --needed -Syuw $PACKAGES 2>/tmp/pacman.log; do
+		cat /tmp/pacman.log >&2
 		tries=$((tries + 1))
 		[ "$tries" -lt 3 ] || die 'the packages could not be downloaded'
 		echo 'Trying again; what is already there is kept.'
@@ -352,7 +375,8 @@ It will:
 $writes
 Your Gemian itself stays as it is.
 
-You need about 1.5 GB of download, the charger connected, and half an hour.
+You need about 1.5 GB of download, the charger connected, and 10 to 30 minutes,
+depending on your network.
 
 TEXT
 # What panel the loader reports: the desktop works with the NT36672 and, in this release, not with the

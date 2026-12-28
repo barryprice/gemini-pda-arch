@@ -14,6 +14,7 @@
   "state.no-sim": "No SIM card",
   "state.failed": "The modem reports a problem",
   "hint.on": "Mobile data, calls and texts don't work yet.",
+  "hint.experimental": "Experimental. Not tried with a SIM card yet: with one inside, the modem may join the mobile network when you switch it on.",
   "hint.puk": "The PIN was wrong too often. Unlock the card with its PUK in a phone.",
   "pin.placeholder": "PIN",
   "pin.send": "Unlock",

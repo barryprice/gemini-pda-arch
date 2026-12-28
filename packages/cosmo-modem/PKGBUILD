@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: MIT
 # The Cosmo Communicator's built-in modem: a service that runs it and serves it its settings from a
-# copy. The driver, md1-mt6771, is in linux-cosmo. Nothing starts the service by itself: with a SIM
-# inside, the modem can join the mobile network. The sources are kept in cosmo-communicator-mainline
+# copy. The driver, md1-mt6771, is in linux-cosmo. gemini-install adds this package when it finds the
+# modem. Nothing starts the service by itself: with a SIM inside, the modem can join the mobile network. The sources are kept in cosmo-communicator-mainline
 # (userspace/modem and tools).
 pkgname=cosmo-modem
 pkgver=1
-pkgrel=8
+pkgrel=9
 pkgdesc='Cosmo Communicator modem: runs the MT6771 modem from a copy of its settings'
 arch=('aarch64')
 url='https://github.com/ixoo/gemini-pda-arch'

@@ -94,6 +94,9 @@ local function render()
     local again = if (view == "crashed" or view == "stopped") and modem.needsRestart then ".restart" else ""
     table.insert(rows, text("hint." .. view .. again))
   end
+  if modem.experimental then
+    table.insert(rows, text("hint.experimental"))
+  end
   if modem.error then
     local known = KNOWN_ERRORS[modem.error]
     table.insert(

@@ -14,6 +14,7 @@
   "state.no-sim": "SIMカードがありません",
   "state.failed": "モデムに問題があります",
   "hint.on": "データ通信、通話、SMSはまだ使えません。",
+  "hint.experimental": "試験的な機能です。SIMカードを入れた状態では未確認です。SIMカードが入っていると、オンにしたときにモバイルネットワークに接続する場合があります。",
   "hint.puk": "PINを何度も間違えました。携帯電話でPUKを入力してロックを解除してください。",
   "pin.placeholder": "PIN",
   "pin.send": "ロック解除",

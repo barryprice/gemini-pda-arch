@@ -14,6 +14,8 @@ for the user's own instructions (see the end).
   Ctrl+Alt plus one key; `Ctrl+Alt+I` shows them all.
 - Wi-Fi and Bluetooth only: no calls, SMS or mobile data. The network may be absent; check before relying on
   it, and say so rather than retrying in a loop.
+- If `cosmo-modem` is installed, its switch turns the modem's radio on. Leave that to the user: with a SIM card inside it
+  may join the mobile network. `/var/lib/cosmo-modem` holds the IMEI: never print or copy it.
 
 ## The system
 

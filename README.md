@@ -163,7 +163,14 @@ the charger; and about half an hour. Then:
 Android, Gemian and their data are not touched. To undo it, start Gemian, run `sudo ./gemini-install restore`, and choose Gemian in the menu the
 next time too; `sudo ./gemini-install name-slot back` gives the slot its first name again.
 
-**Not there yet:** calls, texts and mobile data (`cosmo-modem` is a package of its own that nothing installs or starts), FM radio, sleep
+**The Mobile switch is experimental.** If the installer finds the Cosmo's modem and its settings, it also installs `cosmo-modem`: the
+desktop's panel then has a Mobile tab with a switch, also on Fn+F. The modem is off after each start until you switch it on. It has run on one Cosmo, without a SIM card.
+With a SIM card inside, it may join the mobile network when you switch it on; that was never tried, and your provider's costs and rules apply. The service
+works on a copy of your Cosmo's own modem settings, in `/var/lib/cosmo-modem` on the card, so Android's stay as they are. That copy holds
+your IMEI: don't share it. To do without the switch: `sudo pacman -Rs cosmo-modem`,
+`sudo rm -r /var/lib/cosmo-modem` for the copy, then restart.
+
+**Not there yet:** calls, texts and mobile data, FM radio, sleep
 (switch it off when you put it away), the fingerprint reader, video recording by hardware, notices on the cover display, and more than Wi-Fi's WPA2.
 
 ### Signatures

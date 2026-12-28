@@ -12,6 +12,7 @@ Display and touch, the keyboard with its Fn layer, the speakers, Wi-Fi, Bluetoot
 
 - The SSD2092 screen is not supported: the installer stops there.
 - Sleep is switched off, and battery life was not measured.
+- The Mobile switch is experimental and off after each start. It has never been tried with a SIM card: with one inside, the modem may join the network.
 - No calls, texts or mobile data; no FM radio, fingerprint reader or notices on the cover display.
 - Not tried: headphones, a wall charger, Bluetooth audio, HDMI, NFC cards.
 - Wi-Fi with WPA3 and company networks don't work.
