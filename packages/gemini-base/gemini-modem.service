@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: MIT
+[Unit]
+Description=Mobile data on the Gemini 4G: connect at boot, reconnect, show the state
+After=gemini-modem-calibration.service network.target
+# Only on a Gemini whose bootloader loaded the modem: the kernel makes this device only there.
+ConditionPathExists=/dev/mt6797-md1-fs-provider
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 -B /usr/lib/gemini/mt6797-modem.py daemon
+Restart=on-failure
+RestartSec=30
+
+[Install]
+WantedBy=multi-user.target
