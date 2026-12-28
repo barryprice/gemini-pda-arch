@@ -1,0 +1,46 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# shellcheck shell=dash
+# Whether a Cosmo's bootloader can start this boot image. It lays the overlays in the partition dtbo
+# over the image's device tree, and stops at the start if one doesn't fit. The image has a place for
+# everything that the overlays of the Cosmos seen so far name; another version of Planet's system may
+# name more. Reads only.
+# usage: check-dtbo IMAGE DTBO     needs fdtoverlay
+# Exit: 0 every overlay fits, 1 one doesn't, 2 the files are not what they should be
+set -eu
+image=$1 dtbo=$2
+stop() { echo "check-dtbo: $*" >&2; exit 2; }
+word() { # FILE OFFSET: 32 bits, highest byte first
+	# shellcheck disable=SC2046 # four numbers
+	set -- $(od -An -v -tu1 -j "$2" -N 4 "$1")
+	[ "$#" -eq 4 ] && echo $((($1 << 24) + ($2 << 16) + ($3 << 8) + $4))
+}
+little() { od -An -tu4 -j "$2" -N 4 "$1" | tr -d ' '; }
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+# The kernel part of the image is Image.gz with the device tree behind it.
+page=$(little "$image" 36) size=$(little "$image" 8)
+tail -c +$((page + 1)) "$image" | head -c "$size" >"$work/kernel"
+tree=
+for at in $(LC_ALL=C grep -abo "$(printf '\320\015\376\355')" "$work/kernel" | cut -d: -f1); do
+	[ "$(word "$work/kernel" $((at + 4)))" != $((size - at)) ] || tree=$at
+done
+[ -n "$tree" ] || stop 'the boot image has no device tree at its end'
+tail -c +$((tree + 1)) "$work/kernel" >"$work/tree"
+
+# Android's table of overlays: its size, header, size and number of entries, and where they are.
+[ "$(word "$dtbo" 0)" = $((0xd7b7ab1e)) ] || stop 'the partition dtbo has no table of overlays'
+entry=$(word "$dtbo" 12) count=$(word "$dtbo" 16) first=$(word "$dtbo" 20)
+[ "$count" -ge 1 ] && [ "$count" -le 64 ] || stop "the partition dtbo names $count overlays"
+number=0
+while [ "$number" -lt "$count" ]; do
+	at=$((first + number * entry))
+	tail -c +$(($(word "$dtbo" $((at + 4))) + 1)) "$dtbo" | head -c "$(word "$dtbo" "$at")" >"$work/overlay"
+	if ! fdtoverlay -i "$work/tree" -o "$work/result" "$work/overlay" 2>"$work/why"; then
+		echo "overlay $((number + 1)) of $count does not fit: $(tail -n 1 "$work/why")" >&2
+		exit 1
+	fi
+	number=$((number + 1))
+done
+echo "This image fits the device's dtbo ($count overlays)."

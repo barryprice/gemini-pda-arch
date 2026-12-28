@@ -1,0 +1,137 @@
+#!/usr/bin/python3 -I
+# SPDX-License-Identifier: MIT
+"""Gives the Cosmo's free start slot a name that its start menu can start, or its old name back.
+
+usage: name-slot DISK OLD NEW FOLDER
+
+The bootloader keeps 15 characters of a slot's name when it looks for the slot's device tree, so it never finds
+EMPTY_NORMAL_BOOT_4, and its menu hides names that begin with EMPTY. This changes that one name in the disk's
+partition table, and nothing else: no partition moves, and none is written. The table is there twice, at the
+start and at the end of the disk, each with checksums. The copy at the end is changed first and read back, then
+the one at the start, so one of them is right at any moment. What the changed sectors held is kept in FOLDER.
+The kernel sees the new name after a restart.
+
+It stops before writing anything if the two copies differ, a checksum is wrong, the old name isn't there
+exactly once, the new one is in use, or the partition isn't a start slot's 32 MiB."""
+import os
+import struct
+import sys
+import zlib
+
+SECTOR = 512
+SLOT = 32 << 20
+
+
+def stop(why):
+    sys.exit("name-slot: %s; nothing was changed" % why)
+
+
+def read(disk, sector, count=1):
+    data = os.pread(disk, count * SECTOR, sector * SECTOR)
+    if len(data) != count * SECTOR:
+        stop("the disk could not be read")
+    return data
+
+
+def table(disk, sector):
+    """One copy of the table: its header, where the entries are, and the entries."""
+    header = read(disk, sector)
+    size, crc = struct.unpack_from("<II", header, 12)
+    if header[:8] != b"EFI PART" or not 92 <= size <= SECTOR:
+        stop("there is no partition table at sector %d" % sector)
+    if zlib.crc32(header[:16] + bytes(4) + header[20:size]) != crc:
+        stop("the partition table at sector %d has a wrong checksum" % sector)
+    this, other = struct.unpack_from("<QQ", header, 24)
+    first, number, length, entries_crc = struct.unpack_from("<QIII", header, 72)
+    if this != sector or length < 128 or length % 128 or not 1 <= number <= 1024:
+        stop("the partition table at sector %d is not one that this program knows" % sector)
+    entries = read(disk, first, -(-number * length // SECTOR))
+    if zlib.crc32(entries[:number * length]) != entries_crc:
+        stop("the partitions' list for sector %d has a wrong checksum" % sector)
+    return {"header": header, "size": size, "other": other, "sector": sector, "first": first,
+            "length": length, "number": number, "entries": entries}
+
+
+def changed(copy, index, new):
+    """The sectors to write for this copy: the list's first, then the header that has its checksum."""
+    entries = bytearray(copy["entries"])
+    at = index * copy["length"] + 56
+    entries[at:at + 72] = new.encode("utf-16le").ljust(72, b"\0")
+    header = bytearray(copy["header"])
+    struct.pack_into("<I", header, 88, zlib.crc32(entries[:copy["number"] * copy["length"]]))
+    struct.pack_into("<I", header, 16, 0)
+    struct.pack_into("<I", header, 16, zlib.crc32(header[:copy["size"]]))
+    # A name of 72 bytes at 56 in an entry of 128 never crosses a sector.
+    where = at // SECTOR
+    return [(copy["first"] + where, bytes(entries[where * SECTOR:(where + 1) * SECTOR])), (copy["sector"], bytes(header))]
+
+
+def write(disk, sectors):
+    for sector, data in sectors:
+        if os.pwrite(disk, data, sector * SECTOR) != SECTOR:
+            raise OSError("short write")
+    os.fsync(disk)
+    # Read back from the disk, not from memory.
+    os.posix_fadvise(disk, 0, 0, os.POSIX_FADV_DONTNEED)
+    for sector, data in sectors:
+        if os.pread(disk, SECTOR, sector * SECTOR) != data:
+            raise OSError("sector %d does not read back as written" % sector)
+
+
+def main():
+    if len(sys.argv) != 5:
+        sys.exit("usage: name-slot DISK OLD NEW FOLDER")
+    path, old, new, folder = sys.argv[1:]
+    if not new.isascii() or not 1 <= len(new) <= 36:
+        stop("%s can't be a partition's name" % new)
+    disk = os.open(path, os.O_RDWR | os.O_CLOEXEC)
+    main_copy = table(disk, 1)
+    last = os.lseek(disk, 0, os.SEEK_END) // SECTOR - 1
+    if main_copy["other"] != last:
+        stop("the second copy of the partition table is not at the disk's end")
+    spare = table(disk, last)
+    if spare["other"] != 1 or spare["entries"] != main_copy["entries"]:
+        stop("the two copies of the partition table differ")
+    entries, length = main_copy["entries"], main_copy["length"]
+    names = [entries[i * length + 56:i * length + 128].decode("utf-16le", "replace").split("\0")[0]
+             for i in range(main_copy["number"])]
+    if names.count(old) != 1:
+        stop("there is no single partition named %s" % old)
+    if new in names:
+        stop("a partition is already named %s" % new)
+    index = names.index(old)
+    start, end = struct.unpack_from("<QQ", entries, index * length + 32)
+    if (end - start + 1) * SECTOR != SLOT:
+        stop("%s is not a start slot of 32 MiB" % old)
+
+    os.makedirs(folder, mode=0o700, exist_ok=True)
+    before = {}
+    for copy in (spare, main_copy):
+        before[copy["sector"]] = [(sector, read(disk, sector)) for sector, _ in changed(copy, index, new)]
+        for sector, data in before[copy["sector"]]:
+            kept = os.path.join(folder, "table-before-%s-%d.bin" % (new, sector))
+            with open(kept, "wb") as file:
+                file.write(data)
+                file.flush()
+                os.fsync(file.fileno())
+    os.sync()
+    done = []
+    for copy in (spare, main_copy):
+        done.insert(0, copy["sector"])
+        try:
+            write(disk, changed(copy, index, new))
+        except OSError as error:
+            back = "it is back as it was"
+            for sector in done:
+                try:
+                    write(disk, before[sector])
+                except OSError:
+                    back = "it could NOT be put back. DON'T switch the device off: the sectors are in %s" % folder
+            sys.exit("name-slot: writing the partition table failed (%s); %s" % (error, back))
+    for sector in (last, 1):
+        table(disk, sector)
+    print("The partition %s is now named %s. The old table's sectors are in %s." % (old, new, folder))
+
+
+if __name__ == "__main__":
+    main()

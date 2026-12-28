@@ -6,6 +6,8 @@
 # usage: sudo ./gemini-install            make the card and write the boot image
 #        sudo ./gemini-install restore    put back what the boot partition held before
 #        sudo ./gemini-install card       make the card only, for a test that starts its kernel some other way
+#        sudo ./gemini-install name-slot  on a Cosmo: name its free start slot MAINLINE, once, before all else;
+#                                         "name-slot back" gives it its first name again
 #
 # What it changes: the microSD card, which it erases, and one boot partition, on the Gemini boot2 or
 # boot3 as its user chooses, on the Cosmo MAINLINE, whose contents it first saves in /var/lib/gemini-install on Gemian. It never
@@ -33,7 +35,7 @@ SAVED=/var/lib/gemini-install
 
 if tr '\0' '\n' </proc/device-tree/compatible 2>/dev/null | grep -qi '^mediatek,mt6771$'; then
 	device=cosmo short=Cosmo long='Cosmo Communicator'
-	boots='DEBIAN_KDE MAINLINE' targets=MAINLINE nvdata_at=/mnt/vendor/nvdata
+	targets=MAINLINE nvdata_at=/mnt/vendor/nvdata
 else
 	device=gemini short=Gemini long='Gemini PDA'
 	boots='boot boot2 boot3' targets='boot2 boot3' nvdata_at=/nvdata
@@ -69,6 +71,17 @@ holds() { # DEVICE
 	"$(cat /proc/version)") echo running ;;
 	*) echo "other ${version#Linux version }" ;;
 	esac
+}
+# The Cosmo's start slot that this Gemian runs from: Planet's installer calls it DEBIAN_KDE, others may not.
+gemian_slot() {
+	for uevent in /sys/class/block/mmcblk0p*/uevent; do
+		name=$(sed -n 's/^PARTNAME=//p' "$uevent")
+		case $name in MAINLINE | '' | [!A-Za-z_]* | *[!A-Za-z0-9_]*) continue ;; esac
+		[ "$(cat "${uevent%uevent}size")" = 65536 ] || continue
+		[ "$(holds "/dev/$(sed -n 's/^DEVNAME=//p' "$uevent")")" = running ] || continue
+		echo "$name"
+		return
+	done
 }
 keys() { # PARTITION
 	case $1 in
@@ -213,6 +226,11 @@ C
 	fi
 	step 'Writing the boot image'
 	bsdtar -xf /card/var/cache/pacman/pkg/$device-boot-*-any.pkg.tar.xz -C /tmp usr/lib/gemini/boot2.img usr/lib/gemini/flash-boot
+	if [ "$device" = cosmo ]; then
+		apk add -q --no-progress dtc grep
+		"$here/check-dtbo" /tmp/usr/lib/gemini/boot2.img "$(partition mmcblk0 dtbo)" ||
+			die "this Cosmo's start program would not accept the new system, so $target was not written: your Cosmo starts as before, and only the card was changed. Please report the line above"
+	fi
 	dev=$(partition mmcblk0 "$target") || die "$target is gone"
 	saved=$SAVED/$target-before.img
 	if [ "$(holds "$dev")" = ours ]; then
@@ -237,9 +255,51 @@ here=$(cd "$(dirname "$0")" && pwd)
 [ "$(id -u)" = 0 ] || die "run it with sudo: sudo $0"
 [ "$(uname -m)" = aarch64 ] && tr '\0' '\n' </proc/device-tree/compatible 2>/dev/null | grep -qiE '^mediatek,mt67(97|71)$' ||
 	die 'this is not a Gemini PDA or a Cosmo Communicator running Gemian'
-# The Cosmo's bootloader keeps 15 characters of a partition's name, so it never finds this one.
-if [ "$device" = cosmo ] && partition mmcblk0 EMPTY_NORMAL_BOOT_4 >/dev/null; then
-	die "the Cosmo's free boot partition is still named EMPTY_NORMAL_BOOT_4, which its start menu cannot start. Rename it to MAINLINE first; nothing was changed"
+# The Cosmo's bootloader keeps 15 characters of a partition's name, so it never finds the free one.
+free=EMPTY_NORMAL_BOOT_4
+if [ "${1:-}" = name-slot ]; then
+	[ "$device" = cosmo ] || die 'only the Cosmo has a slot to name'
+	command -v python3 >/dev/null || die 'this needs python3: sudo apt install python3'
+	old=$free new=MAINLINE
+	if [ "${2:-}" = back ]; then
+		old=MAINLINE new=$free
+		if slot=$(partition mmcblk0 MAINLINE) && [ "$(holds "$slot")" = ours ]; then
+			die 'MAINLINE holds the new system. Run "restore" first; nothing was changed'
+		fi
+	elif [ "$#" -ne 1 ]; then
+		die "usage: $0 name-slot [back]"
+	fi
+	slot=$(partition mmcblk0 "$old") || die "this Cosmo has no single partition named $old. If you gave the name just now, restart first"
+	what=$(holds "$slot")
+	cat <<TEXT
+
+This gives the Cosmo's fourth start slot another name:
+
+  $old  becomes  $new
+
+It writes the name in both copies of the storage's partition table, after checking them,
+and keeps what they held in $SAVED. No partition moves, and nothing in one is changed.
+It is a change to the table that every system on this Cosmo needs, so have your backup,
+and don't let the battery run out now.
+TEXT
+	[ "$what" = none ] || printf '\nThis slot is not empty (%s). If a system of yours starts from it, stop here.\n' "$what"
+	printf '\nType %s to go on: ' "$new"
+	read -r answer
+	[ "$answer" = "$new" ] || die 'stopped; nothing was changed'
+	capacity=$(cat /sys/class/power_supply/battery/capacity 2>/dev/null || echo 100)
+	[ "$capacity" -ge 30 ] || die "the battery is at $capacity %. Charge it to 30 % first"
+	"$here/name-slot" /dev/mmcblk0 "$old" "$new" "$SAVED"
+	echo "Restart the Cosmo into Gemian now: choose it in the start menu."
+	[ "$new" != MAINLINE ] || echo "Then run: sudo ./gemini-install"
+	exit 0
+fi
+if [ "$device" = cosmo ]; then
+	if ! partition mmcblk0 MAINLINE >/dev/null; then
+		partition mmcblk0 "$free" >/dev/null ||
+			die "this Cosmo has no free start slot: neither MAINLINE nor $free is there, so another system may use the fourth one. Nothing was changed"
+		die "the Cosmo's free start slot is still named $free, which its start menu cannot start. Name it first, once: sudo ./gemini-install name-slot. Nothing was changed"
+	fi
+	boots="$(gemian_slot) MAINLINE"
 fi
 for name in $boots nvdata linux; do
 	partition mmcblk0 "$name" >/dev/null || die "this $short has no single partition named $name"
@@ -257,6 +317,7 @@ if [ "${1:-}" = restore ]; then
 	done
 	[ -n "$done" ] || die "there is nothing to put back: no boot partition with this system has a saved image in $SAVED"
 	echo 'You can take the card out.'
+	[ "$device" != cosmo ] || echo 'The start menu starts its last choice by itself: choose Gemian or Android in it next time.'
 	exit 0
 fi
 only_card=
@@ -264,8 +325,8 @@ only_card=
 [ "$#" -eq 0 ] || die "usage: $0 [restore|card]"
 
 if [ "$device" = cosmo ]; then
-	tested='Its installer has not been
-tried on a Cosmo yet.' where='the boot partition MAINLINE'
+	tested='The system has been
+tested on one Cosmo; this installer has not run on a Cosmo from start to end yet.' where='the boot partition MAINLINE'
 else
 	tested='It has been tested
 on one Gemini, a Wi-Fi model.' where="one of the Gemini's boot partitions, boot2 or boot3 as you choose"
@@ -294,7 +355,9 @@ TEXT
 lcm=$(grep -ao 'aeon_[a-z0-9_]*' /proc/device-tree/chosen/atag,videolfb 2>/dev/null | head -n 1)
 case $lcm in
 *ssd2092*)
-	printf 'This Gemini reports the SSD2092 screen panel (%s).\n' "$lcm"
+	printf 'This %s reports the SSD2092 screen panel (%s).\n' "$short" "$lcm"
+	# The Cosmo's screen driver looks at the panel's name too, and then switches the Cosmo off.
+	[ "$device" != cosmo ] || die 'the new system does not have the driver for it yet, and would switch the Cosmo off at each start. Nothing was changed'
 	printf 'This release does not drive it: once the graphical system starts, the screen shows stripes.\n'
 	printf 'Continue only if you mean to work on that support. Type SSD2092 to go on: '
 	read -r answer
@@ -336,6 +399,15 @@ if [ -n "$only_card" ]; then
 elif [ "$device" = cosmo ]; then
 	target=MAINLINE
 	printf '\nThe new system starts from MAINLINE and replaces what that partition holds.\n'
+	case $MAINLINE in
+	none | ours) ;;
+	running) ;; # refused below
+	*)
+		printf 'Another system is there. It is saved first, and "restore" puts it back, but until then\nit does not start. Type MAINLINE to replace it: '
+		read -r answer
+		[ "$answer" = MAINLINE ] || die 'stopped; nothing was changed'
+		;;
+	esac
 else
 	printf '\nWhere should the new system start from? It replaces what that partition holds.\nType boot2 or boot3: '
 	read -r target
@@ -393,7 +465,7 @@ fi
 mkdir "$work/root"
 tar -xzpf "$work/$ALPINE" -C "$work/root"
 mkdir -p "$work/root/installer" "$work/root/gemian" "$work/root/nvdata" "$work/root/android/vendor"
-cp "$here/gemini-install" "$here/finish-root" "$here/gemian-firmware" "$here/archlinuxarm.asc" \
+cp "$here/gemini-install" "$here/finish-root" "$here/check-dtbo" "$here/gemian-firmware" "$here/archlinuxarm.asc" \
 	"$here/gemini.gpg" "$here/gemini-trusted" "$here/gemini-mldsa.pub" "$here/verify-list" "$work/root/installer/"
 cp -L /etc/resolv.conf "$work/root/etc/resolv.conf"
 nvdata=$(partition mmcblk0 nvdata)
@@ -434,7 +506,8 @@ if [ -n "$only_card" ]; then
 	exit 0
 fi
 if [ "$device" = cosmo ]; then
-	case $gemian in unknown) gemian=DEBIAN_KDE ;; esac
+	back="$gemian in the menu"
+	[ "$gemian" != unknown ] || back='what you chose in the menu this time'
 	cat <<TEXT
 
 Done. To start the new system:
@@ -444,7 +517,8 @@ Done. To start the new system:
      asks a few questions.
 
 The menu starts the last choice again by itself, so later starts need no choice.
-To start Gemian: choose $gemian in the menu.
+To start Gemian: choose $back.
+If the Cosmo keeps restarting: choose Gemian or Android while the menu shows.
 To undo: start Gemian and run: sudo ./gemini-install restore
 Keep this folder for that.
 TEXT

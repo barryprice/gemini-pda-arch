@@ -1,6 +1,6 @@
 # gemini-pda-arch
 
-> **This is unfinished software. You use it at your own risk.** It has been tested on one Gemini. It
+> **This is unfinished software. You use it at your own risk.** It has been tested on one Gemini and one Cosmo. It
 > can lose your data, stop working or damage your device, and it comes with no warranty and no promise
 > of support. Back up your Gemini first. Don't rely on it for calls, alarms or anything important.
 
@@ -127,16 +127,39 @@ The card has no known password and no SSH server running. To start one, now and 
 
 ### On a Cosmo Communicator
 
-The same installer makes the card for a Cosmo Communicator, the Gemini's successor with a MediaTek MT6771: run it
-in the Cosmo's own Gemian, and it sees which device it is on. What differs:
+The same installer makes the card for a Cosmo Communicator, the Gemini's successor with a MediaTek MT6771. It
+sees which device it runs on, and takes that one's kernel (`linux-cosmo`, in `cosmo-boot`) and setup (`cosmo-base`).
+Everything else, the desktop and the `gemini` commands included, is the same.
 
-- The new system goes to the boot partition `MAINLINE`, the free one, and starts from the menu that the Cosmo
-  shows when it is switched on. A new Cosmo calls that partition `EMPTY_NORMAL_BOOT_4`, which its menu cannot start,
-  because the start program reads 15 characters of the name. Rename it first; the installer stops if you haven't.
-- The kernel (`linux-cosmo`, `cosmo-boot`) and the hardware's setup (`cosmo-base`) are the Cosmo's own.
-  Everything else is one package for both (`gemini-common`, the cameras, the video driver). The desktop, its settings and the `gemini` commands are the same.
-- There is no FM radio, charge limit or battery calibration. The built-in modem's service (`cosmo-modem`) is a
-  package of its own that nothing installs or starts: there are no calls, texts or mobile data.
+**It has been tested on one Cosmo**, with Planet's bootloader still locked. Another one may differ in what follows.
+
+You need Planet's Linux, Gemian, on the Cosmo, with Wi-Fi working; a microSD card of 8 GB or more, which is **erased**;
+the charger; and about half an hour. Then:
+
+1. **Back up.** Copy your own files off the Cosmo. For a way back from anything, read its storage out with
+   [mtkclient](https://github.com/bkerler/mtkclient) on a computer. Keep that copy private: it holds your IMEI.
+2. **Look at the screen's type.** Cosmos were made with two. In Gemian:
+
+   ```
+   grep -aoiE 'nt36672|ssd2092' /proc/device-tree/chosen/atag,videolfb
+   ```
+
+   `nt36672` works. `ssd2092` does not yet, and the installer stops there.
+3. **Name the free start slot, once.** The Cosmo has four, for Android, Gemian and others, and the new system goes to the free
+   one. It has to be named `MAINLINE`: a new Cosmo calls it `EMPTY_NORMAL_BOOT_4`, which the start menu can't start.
+   `sudo ./gemini-install name-slot` changes that name in the partition table, after checking both copies of the table and keeping what
+   they held. Restart into Gemian afterwards. If something else of yours uses the fourth slot, there is no room for this system.
+4. **Run the installer**, as in steps 2 and 3 of [Install it](#install-it): `sudo ./gemini-install`. If `MAINLINE` holds another system, it asks
+   first, and saves it. Before it writes, it checks that your Cosmo's start program can start the new kernel.
+5. **Switch the Cosmo off and on**, and choose `MAINLINE` in the menu that it shows for some seconds. The menu starts its last choice
+   again by itself.
+
+**If it doesn't start**, or starts over and over, choose Gemian or Android in that menu. If it hangs, pull the cable and hold the power key.
+Android, Gemian and their data are not touched. To undo it, start Gemian, run `sudo ./gemini-install restore`, and choose Gemian in the menu the
+next time too; `sudo ./gemini-install name-slot back` gives the slot its first name again.
+
+**Not there yet:** calls, texts and mobile data (`cosmo-modem` is a package of its own that nothing installs or starts), FM radio, the
+fingerprint reader, video recording by hardware, notices on the cover display, and more than Wi-Fi's WPA2.
 
 ### Signatures
 
