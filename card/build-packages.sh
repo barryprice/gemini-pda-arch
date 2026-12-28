@@ -121,6 +121,7 @@ for name in "${list[@]}"; do
 		"$here/image/release/build-image.sh" "$out"/repo/linux-gemini-[0-9]*.pkg.tar.xz "$cache/image" "$out" >"$out/image.log" 2>&1 ||
 			{ tail -20 "$out/image.log" >&2; echo "build-packages: the boot image failed" >&2; exit 1; }
 		cp "$cache/image/boot2/boot2-padded.img" "$build/src/boot2.img"
+		cp "$cache/image/boot2/boot2-4g-padded.img" "$build/src/boot2-4g.img"
 		;;
 	esac
 	# The recipes are this repository's own, which makepkg sources anyway. Ours need each other

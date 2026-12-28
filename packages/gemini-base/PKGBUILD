@@ -174,7 +174,7 @@ package() {
     install -Dm644 fcitx5-classicui.conf "$pkgdir/etc/xdg/fcitx5/conf/classicui.conf"
     # The MD1 calibration loader and its one-shot boot service. It and the
     # connection daemon run only where the kernel made /dev/mt6797-md1-fs-provider,
-    # which it does only where the bootloader loaded the modem.
+    # which it does only with a Gemini 4G's boot image.
     install -Dm755 md1-fs-register.py "$pkgdir/usr/lib/gemini/md1-fs-register.py"
     install -Dm644 gemini-modem-calibration.service \
         "$pkgdir/usr/lib/systemd/system/gemini-modem-calibration.service"
