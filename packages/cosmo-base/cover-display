@@ -11,6 +11,7 @@ import fcntl
 import glob
 import os
 import select
+import signal
 import struct
 import sys
 import termios
@@ -121,8 +122,18 @@ def main():
     if lid is None:
         sys.exit("there is no lid switch")
     display = Display(open_port(PORT))
+    # A display that nobody feeds would keep showing an old time: when this stops, it goes dark, with
+    # the message that Gemian's program ends with.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     closed = lid_closed(lid)
     display.lid(closed)
+    try:
+        serve(display, lid, closed)
+    finally:
+        display.send(COVER_STATE, struct.pack(">III", 3, 3, 3))
+
+
+def serve(display, lid, closed):
     while True:
         ready, _, _ = select.select([display.port, lid], [], [], 60 if closed else None)
         if display.port in ready:
