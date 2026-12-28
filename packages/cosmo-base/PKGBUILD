@@ -4,7 +4,7 @@
 # Built by card/build-packages.sh, which stages gemini-common's keymaps and gemini-no-av1.user.js here.
 pkgname=cosmo-base
 pkgver=100
-pkgrel=6
+pkgrel=7
 pkgdesc='Cosmo Communicator hardware setup: drivers, sound, CPU profiles, charger, sleep, keyboard layouts'
 arch=('any')
 url='https://github.com/ixoo/gemini-pda-arch'

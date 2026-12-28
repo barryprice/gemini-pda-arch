@@ -2,7 +2,10 @@
 # SPDX-License-Identifier: MIT
 # Move the console from the bootloader's picture to the display's own driver. Prints one word, as the
 # Gemini's does.
-for module in phy-mtk-mipi-dsi-drv panel-cosmo-nt36672 display-connector sii902x mediatek-drm; do
+# Cosmos were made with two screens; the bootloader names the one that it found.
+screen=nt36672
+! grep -qa ssd2092 /proc/device-tree/chosen/atag,videolfb || screen=ssd2092
+for module in phy-mtk-mipi-dsi-drv "panel-cosmo-$screen" display-connector sii902x mediatek-drm; do
     modprobe "$module" || { echo "$module-failed"; exit 1; }
 done
 # The bootloader's picture was card0, so this one can be card1.
