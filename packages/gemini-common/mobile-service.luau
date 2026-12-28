@@ -1,9 +1,10 @@
 --!nonstrict
 -- Follows the modem for the icon and the panel, and does what the panel asks. It publishes "modem":
---   { view = "hidden" | "off" | "used" | "starting" | "silent" | "flight" | "on" | "idle" | "pin" | "puk" | "no-sim" | "failed" | "crashed" | "stopped",
---     on, canSwitch, busy, signal, operator, technology, roaming, searching, tries, power, once, keepsAwake, error }
+--   { view = "hidden" | "off" | "starting" | "silent" | "flight" | "on" | "idle" | "pin" | "puk" | "no-sim" | "failed" | "crashed" | "stopped",
+--     on, canSwitch, busy, signal, operator, technology, roaming, searching, tries, power, needsRestart, error }
 -- Two things are switched: a systemd service is the modem's power, and ModemManager its radio. Off
--- means flight mode, since a modem may start only once after each start of the device. It is shown as
+-- means flight mode; the power goes with a button of the panel. After a crash a modem may need a restart
+-- of the device: its service leaves the file that CRASHED in modem.conf names. The switch is shown as
 -- off only when ModemManager says that the radio is, whatever the switching answered.
 -- Nothing is polled: dbus-monitor reports changes, and only then the state is read. It neither
 -- starts ModemManager nor needs rights. IMEI and SIM numbers are never kept, shown or logged.
@@ -75,20 +76,21 @@ local function technology(bits)
   return nil
 end
 
+local function needsRestart()
+  return conf.CRASHED ~= nil and noctalia.fileExists(conf.CRASHED)
+end
+
 local function publish()
   local out = { view = "hidden", on = false, canSwitch = false, busy = wanted ~= nil, signal = 0, error = failure }
   if conf == nil then
     noctalia.state.set("modem", out)
     return
   end
-  out.keepsAwake = conf.KEEPS_AWAKE == "yes"
-  out.once = conf.USED ~= nil
   out.power = powered()
   if not out.power then
-    local used = conf.USED ~= nil and noctalia.fileExists(conf.USED)
-    out.view = crash or if used then "used" else "off"
-    out.needsRestart = used
-    out.canSwitch = not used
+    out.needsRestart = needsRestart()
+    out.view = crash or if out.needsRestart then "stopped" else "off"
+    out.canSwitch = not out.needsRestart
     if wanted == true then
       out.view, out.on = "starting", true
     end
@@ -235,7 +237,7 @@ local function settle()
       crashed(if seen then "stopped" else "crashed")
     elseif not powering then
       if wanted == true and failure == nil then
-        if conf.USED and noctalia.fileExists(conf.USED) then
+        if needsRestart() then
           crashed("crashed")
         else
           failure = "start"

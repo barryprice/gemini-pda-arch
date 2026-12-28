@@ -34,7 +34,7 @@ import time
 
 DRIVER = "/sys/bus/platform/devices/10209000.modem"
 CHANNEL = "/dev/md1-files"
-USED = "/run/cosmo-modem.used"          # gone after a restart, as is the modem's changed program
+CRASHED = "/run/cosmo-modem.crashed"    # gone after a restart. Starting again after a crash was never tried
 NOT_AGAIN = 3                           # systemd does not try again after this one
 LARGEST = 4096
 HALF = ".new"                           # a file being saved
@@ -199,8 +199,8 @@ def main():
     import modem_files
 
     os.umask(0o077)
-    if os.path.exists(USED):
-        say("the modem already ran since the Cosmo was started: restart the Cosmo first")
+    if os.path.exists(CRASHED):
+        say("the modem ended by itself since the Cosmo was started: restart the Cosmo first")
         return NOT_AGAIN
     if not os.path.isdir(args.root):
         try:
@@ -245,8 +245,6 @@ def main():
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
     threading.Thread(target=server, daemon=True).start()
-    with open(USED, "w"):
-        pass
     say("starting the modem")
     runner = threading.Thread(target=run)
     runner.start()
@@ -257,6 +255,8 @@ def main():
     with open(DRIVER + "/result") as file:
         say("the modem is off: %s" % file.read().strip())
     if outcome:
+        with open(CRASHED, "w"):
+            pass
         say("the driver reports: %s" % outcome[0])
     say("%(requests)d file requests, %(refused)d refused, slowest answer %(slowest).3f s" % totals)
     saver.finish()

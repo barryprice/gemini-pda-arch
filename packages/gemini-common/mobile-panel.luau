@@ -5,7 +5,7 @@
 local look = require("./look.luau")
 
 local CAN_POWER_OFF = { flight = true, idle = true, pin = true, puk = true, silent = true, failed = true, ["no-sim"] = true }
-local HAS_HINT = { on = true, used = true, puk = true, crashed = true, stopped = true }
+local HAS_HINT = { on = true, puk = true, crashed = true, stopped = true }
 local KNOWN_ERRORS = { pin = true, start = true, ["still-on"] = true, ["still-off"] = true }
 
 -- As Noctalia draws its own cards.
@@ -107,9 +107,6 @@ local function render()
       })
     )
   end
-  if modem.power and modem.keepsAwake then
-    table.insert(rows, text("awake"))
-  end
   if (CAN_POWER_OFF[view] or modem.error == "still-on") and not modem.busy then
     table.insert(
       rows,
@@ -123,9 +120,6 @@ local function render()
         end,
       })
     )
-    if modem.once then
-      table.insert(rows, text("once"))
-    end
   end
 
   panel.render(ui.scroll({ flexGrow = 1, gap = 12 }, { card(rows) }))

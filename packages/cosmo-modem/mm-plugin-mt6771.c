@@ -13,6 +13,10 @@
  * card one by one (AT+CLCK="PN",2 and so on). Without a SIM card the modem's
  * program crashed during these questions. A PIN is still asked for.
  *
+ * When its radio goes off, the modem says NO CARRIER by itself just before the
+ * OK. ModemManager would take that for the answer, a failure. Mobile data on
+ * this modem never runs over the command port, so the words are dropped.
+ *
  * It is built against ModemManager's own sources, of the same version as the
  * ModemManager that loads it: see build-plugin in this directory.
  */
@@ -32,6 +36,7 @@
 #include "mm-iface-modem-3gpp.h"
 #include "mm-log-object.h"
 #include "mm-plugin-common.h"
+#include "mm-serial-parsers.h"
 
 /*****************************************************************************/
 /* The modem */
@@ -95,6 +100,38 @@ iface_modem_3gpp_init (MMIfaceModem3gppInterface *iface)
     iface->load_enabled_facility_locks_finish = NULL;
 }
 
+/* May leave nothing: ModemManager then waits for the rest */
+static gboolean
+drop_no_carrier (gpointer   parser,
+                 gpointer   user_data,
+                 GString   *response,
+                 GError   **error)
+{
+    static const gchar  words[] = "\r\nNO CARRIER\r\n";
+    const gchar        *found;
+
+    while ((found = g_strstr_len (response->str, response->len, words)))
+        g_string_erase (response, found - response->str, strlen (words));
+    return TRUE;
+}
+
+static void
+setup_ports (MMBroadbandModem *self)
+{
+    MMPortSerialAt *port;
+    gpointer        parser;
+
+    MM_BROADBAND_MODEM_CLASS (mm_broadband_modem_mt6771_parent_class)->setup_ports (self);
+
+    port = mm_base_modem_peek_port_primary (MM_BASE_MODEM (self));
+    if (!port)
+        return;
+    parser = mm_serial_parser_v1_new ();
+    mm_serial_parser_v1_add_filter (parser, drop_no_carrier, NULL);
+    mm_port_serial_at_set_response_parser (port, mm_serial_parser_v1_parse, parser,
+                                           mm_serial_parser_v1_destroy);
+}
+
 static void
 mm_broadband_modem_mt6771_init (MMBroadbandModemMt6771 *self)
 {
@@ -103,6 +140,7 @@ mm_broadband_modem_mt6771_init (MMBroadbandModemMt6771 *self)
 static void
 mm_broadband_modem_mt6771_class_init (MMBroadbandModemMt6771Class *klass)
 {
+    MM_BROADBAND_MODEM_CLASS (klass)->setup_ports = setup_ports;
 }
 
 /*****************************************************************************/
