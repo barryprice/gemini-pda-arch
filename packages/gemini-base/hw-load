@@ -8,7 +8,13 @@
 # usage: hw-load gpu|touch|sensors|camera|bluetooth|fm|video
 case "$1" in
 gpu) modules='clk-mt6797-mfg rt5735-regulator panfrost' ;;
-touch) modules=novatek-nt36xxx ;;
+# Two screens, each with its own touch controller: the loader names the screen it found.
+touch)
+    modules=novatek-nt36xxx
+    if grep -q ssd2092 /proc/device-tree/chosen/atag,videolfb 2>/dev/null; then
+        modules=solomon-ssd2092
+    fi
+    ;;
 sensors) modules='bmi160_i2c stk3310' ;;
 camera) modules='clk-mt6797-cam mt6797-seninf hi556' ;;
 bluetooth) modules='bluetooth rfcomm btmt6797' ;;
@@ -24,10 +30,10 @@ video) modules='clk-mt6797-vdec mt6797-vdec' ;;
 esac
 # Bluetooth and FM use the connectivity firmware, which gemini-wifi brings up once a
 # country is set. A boot image from before the decoder was packed (77541707) has no video
-# modules.
+# modules, and one from before 7.4-3 no solomon-ssd2092.
 case "$1" in
-video)
-    if ! modinfo -n mt6797-vdec >/dev/null 2>&1; then
+video | touch)
+    if ! modinfo -n "${modules##* }" >/dev/null 2>&1; then
         echo not-in-image
         exit 0
     fi

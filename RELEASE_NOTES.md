@@ -5,10 +5,10 @@ Arch Linux ARM on a microSD card for the Gemini PDA, with a mainline Linux 7.4 k
 ## New
 
 - **Linux 7.4.** The kernel moves from 7.3.8 to 7.4.
-- **The second kind of screen, to test.** Some Geminis have a Solomon SSD2092 screen in place of the Novatek NT36672, and showed stripes once the desktop's display started. At start, the loader records which screen it found; the kernel now reads that and drives the one that is there, so the same system is for both. No real SSD2092 screen has run it yet. Its touchscreen does not work: that needs a driver of its own. If you have one, [issue 5](https://github.com/ixoo/gemini-pda-arch/issues/5) says how to test it.
-- **For the NT36672 nothing changes.** It gets the same settings as before.
+- **The second kind of screen, to test.** Some Geminis have a Solomon SSD2092 screen in place of the Novatek NT36672, and showed stripes once the desktop's display started. At start, the loader records which screen it found; the kernel now reads that and drives the one that is there, so the same system is for both. Its touchscreen has a controller of its own, and now a driver. No real SSD2092 screen has run either of them yet. If you have one, [issue 5](https://github.com/ixoo/gemini-pda-arch/issues/5) says how to test it.
+- **For the NT36672 nothing changes.** Its screen gets the same settings as before, and its touchscreen has the same driver.
 
-The settings of the SSD2092 are those of Planet Computers' own kernel, checked against what the [bsg100](https://github.com/bsg100/gemini-linux) project read on a running one. [hzykiss](https://github.com/hzykiss/PlanetGeminiPDALinux) found that the lanes to the screen have to be set up again after a command that times out. Thank you both, and Barry Price for the report.
+The settings of the SSD2092 are those of Planet Computers' own kernel, checked against what the [bsg100](https://github.com/bsg100/gemini-linux) project read on a running one. [hzykiss](https://github.com/hzykiss/PlanetGeminiPDALinux) found that the lanes to the screen have to be set up again after a command that times out. The touch driver follows Solomon's own, from the same kernel, and both projects showed on real ones what wakes the controller up. Thank you both, and Barry Price for the report.
 
 Everything else is as in [v2.4.1](https://github.com/ixoo/gemini-pda-arch/releases/tag/v2.4.1), with faster app starts after a restart, and [v2.4.0](https://github.com/ixoo/gemini-pda-arch/releases/tag/v2.4.0), with each Gemini's own Bluetooth address and faster GPS fixes.
 
@@ -31,6 +31,7 @@ The installer and the package list, which holds the checksum of every package, h
 New in this release:
 
 - **In the emulated Gemini,** with the kernel's display modules and each of the two screen names, and with none: the SSD2092 name gives that screen's timings, and the others give the NT36672's, equal to those of v2.4.1, on Linux 7.3.8 and on 7.4. The display also went off and on again with each. The emulator checks the settings, not a picture on a real screen.
+- **The SSD2092's touch, in the emulated Gemini,** against an imitation of its controller made from the same sources: one and two fingers, quick movements, a damaged message, a controller that resets, the screen off and on, and sleep. The NT36672's touch gave the same positions as before.
 - **On the author's Gemini, an NT36672,** with a trial build of the same change on Linux 7.3.8: it names its screen in the kernel log, no new display message came up against v2.4.1, the picture is right, the screen goes off and on with the lid, and touch works.
 - **On a real SSD2092:** not yet.
 

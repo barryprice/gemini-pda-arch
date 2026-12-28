@@ -34,7 +34,7 @@ GATED = ['da9213-legacy-regulator', 'mt6797-vsram-regulator', 'clk-mt6797-mcusys
 # mt6797-vdec-probe and -replay match the same node and are deliberately not packed.
 VIDEO = ['v4l2-mem2mem', 'v4l2-h264', 'v4l2-vp9', 'clk-mt6797-vdec', 'mt6797-vdec']
 # Loaded by the card's system (gemini-base's gemini-hw@.service).
-OPTIONAL = ['novatek-nt36xxx', 'kfifo_buf', 'industrialio-triggered-buffer', 'bmi160_core', 'bmi160_i2c', 'stk3310', 'leds-aw9120',
+OPTIONAL = ['novatek-nt36xxx', 'solomon-ssd2092', 'kfifo_buf', 'industrialio-triggered-buffer', 'bmi160_core', 'bmi160_i2c', 'stk3310', 'leds-aw9120',
             'clk-mt6797-mfg', 'rt5735-regulator', 'drm_shmem_helper', 'gpu-sched', 'panfrost',
             'mc', 'videodev', 'v4l2-async', 'v4l2-fwnode', 'videobuf2-common', 'videobuf2-memops', 'videobuf2-v4l2',
             'videobuf2-dma-contig', 'clk-mt6797-cam', 'mt6797-seninf', 'hi556', 'mt6797-a72',
