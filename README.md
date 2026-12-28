@@ -122,10 +122,20 @@ Nothing loads it by itself; use `modprobe`, or name it in a file in `/etc/module
 
 ### Gemini 4G (X25) modem
 
-The release image includes the MT6797 modem driver. On a Gemini 4G (X25), each start reads
-this unit's own stock `nvdata`, `protect1` and `protect2` partitions read-only, registers the
-calibration in RAM and starts the modem once; nothing needs to be copied from Gemian or uploaded. A Gemini
-without these files, as expected of the Wi-Fi model, runs the same image with the modem left off.
+The kernel includes the MT6797 modem driver, but the modem is turned on only in the boot image of a Gemini 4G
+(`boot2-4g.img`). Both models hand over the same data at start, so `gemini-install` asks which one it is and
+writes the answer, `4g` or `wifi`, to `/etc/gemini/model`; `gemini boot write` takes the image that it names. On
+any other Gemini the modem's drivers are never loaded. A system installed before this has no such file and
+gets the image without the modem. On a Gemini 4G, turn it on with:
+
+```sh
+echo 4g | sudo tee /etc/gemini/model
+sudo gemini boot write
+```
+
+With the 4G image, each start reads this unit's own stock `nvdata`, `protect1` and `protect2` partitions
+read-only, registers the calibration in RAM and starts the modem once; nothing needs to be copied from Gemian
+or uploaded.
 
 **Mobile data** has an icon in the bar, a tile and a Mobile tab in the control centre, as on the Cosmo: the signal,
 or crossed out when it is off. The tile, the tab's switch and Fn+F switch mobile data on or off; the tab's
@@ -162,7 +172,7 @@ Wi-Fi is preferred while both are on.
 The list of connections comes from LineageOS and Android (Apache-2.0) and is updated by hand with
 `card/update-carriers.py`; only Rakuten Mobile and IIJmio were tried on a Gemini. Voice, SMS, eSIM, CDMA and SIM
 PIN are not supported, and while the modem is on, the Gemini sleeps with s2idle, which costs more battery than deep
-sleep. All of this was tested on one Gemini 4G with Linux 7.3.8, not yet with 7.4, and not on a Wi-Fi-only Gemini.
+sleep. All of this was tested on one Gemini 4G with Linux 7.3.8, not yet with 7.4.
 
 **The Gemini's own commands** are under one name, `gemini`. `gemini help` lists them, and `gemini help --json`
 gives the same list as data, for scripts and agents. They were renamed once; [MIGRATING.md](MIGRATING.md) has the

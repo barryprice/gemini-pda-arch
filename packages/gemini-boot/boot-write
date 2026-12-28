@@ -72,6 +72,13 @@ if [ "$target" != "$running" ] && [ "$target" != "$ours" ]; then
 fi
 
 image=/usr/lib/gemini/boot2.img
+# A Gemini 4G gets the image with the modem turned on; gemini-install asks, and writes it down.
+model=$(cat /etc/gemini/model 2>/dev/null || true)
+case $model in
+4g) image=/usr/lib/gemini/boot2-4g.img ;;
+'' | wifi) ;;
+*) die "/etc/gemini/model says '$model'; it can only be 4g or wifi" ;;
+esac
 state=/var/lib/gemini
 options=/etc/gemini/boot-options
 if [ -s "$options" ]; then

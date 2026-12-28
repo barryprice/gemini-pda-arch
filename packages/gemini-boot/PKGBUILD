@@ -4,7 +4,6 @@
 # pkgver is the kernel's; pkgrel counts this project's images of it.
 pkgname=gemini-boot
 pkgver=7.4
-pkgver=7.4
 pkgrel=7
 pkgdesc='Gemini PDA boot image: the kernel, its modules and the start of the card'
 arch=('any')
@@ -13,11 +12,13 @@ url='https://github.com/ixoo/gemini-pda-arch'
 license=('GPL-2.0-only' 'MIT')
 depends=('bash' 'coreutils' 'diffutils' 'grep' 'gzip' 'sed' 'util-linux')
 options=('!debug' '!strip')
-source=(boot2.img flash-boot boot-write boot-update gemini-boot.hook)
-sha256sums=(SKIP SKIP SKIP SKIP SKIP)
+source=(boot2.img boot2-4g.img flash-boot boot-write boot-update gemini-boot.hook)
+sha256sums=(SKIP SKIP SKIP SKIP SKIP SKIP)
 
 package() {
     install -Dm644 boot2.img "$pkgdir/usr/lib/gemini/boot2.img"
+    # The same with the modem turned on, for a Gemini 4G: /etc/gemini/model says which (boot-write).
+    install -Dm644 boot2-4g.img "$pkgdir/usr/lib/gemini/boot2-4g.img"
     # gemini boot write. Until 7.3.8-7 it was /usr/bin/gemini-boot, and flash-boot was
     # /usr/bin/flash-boot2 (MIGRATING.md).
     install -Dm755 boot-write "$pkgdir/usr/lib/gemini/cmd/boot-write"

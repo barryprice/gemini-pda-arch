@@ -45,6 +45,27 @@ def sha(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
+def image(package, ram, dtb, output, name):
+    """Pack and check one boot image, padded to the partition's 16 MiB."""
+    boot = output/'boot.img'
+    boot.unlink(missing_ok=True)
+    subprocess.run([sys.executable, str(BOOT/'build-android-boot-v0.py'),
+                    '--kernel', str(package/'Image.gz'), '--ramdisk', str(ram), '--dtb', str(dtb),
+                    '--name', NAME, '--cmdline', CMDLINE,
+                    '--kernel-addr', '0x40200000', '--ramdisk-addr', '0x45000000',
+                    '--second-addr', '0x40f00000', '--tags-addr', '0x44000000',
+                    '--lk-android8', '--output', str(boot)], check=True, stdout=subprocess.DEVNULL)
+    subprocess.run([sys.executable, str(BOOT/'analyze-lk-boot-image.py'), '--validate-lk',
+                    '--expected-image-gz', str(package/'Image.gz'), '--expected-ramdisk', str(ram),
+                    '--expected-dtb', str(dtb), '--expected-name', NAME,
+                    '--expected-cmdline', CMDLINE, str(boot)], check=True, stdout=subprocess.DEVNULL)
+    raw = boot.read_bytes()
+    assert len(raw) < 16777216, len(raw)
+    padded = output/name
+    padded.write_bytes(raw + bytes(16777216 - len(raw)))
+    return padded
+
+
 def main(package, parent, tools, output, public=False):
     package, output = Path(package), Path(output)
     release = (package/'kernel.release').read_text().strip() if (package/'kernel.release').exists() else None
@@ -109,9 +130,9 @@ def main(package, parent, tools, output, public=False):
     for line in ['# CONFIG_DEVMEM is not set', '# CONFIG_I2C_CHARDEV is not set', '# CONFIG_DEBUG_FS is not set',
                  'CONFIG_EXTRA_FIRMWARE=""'] if public else []:
         assert line in config.splitlines(), line
-    # The release kernel carries the MD1 modem driver for Gemini 4G (X25). It
-    # binds only where the bootloader loaded the modem, and stays off until the
-    # unit's own calibration is registered, so Wi-Fi-only units boot the same image.
+    # The release kernel carries the MD1 modem driver for Gemini 4G (X25). Its device tree
+    # nodes are disabled, so it binds only with the 4G image below, whose DTB turns them on;
+    # even there it stays off until the unit's own calibration is registered.
     if public:
         config_lines = config.splitlines()
         for line in ['CONFIG_WWAN=y', 'CONFIG_IPV6=y', 'CONFIG_MTK_MT6797_MD1_COLD_OWNER=y',
@@ -128,28 +149,22 @@ def main(package, parent, tools, output, public=False):
     subprocess.run([sys.executable, str(HERE/'build-station-initramfs.py')] + (['--public'] if public else []) +
                    [str(parent), ':'.join(map(str, modules)),
                     str(tools), release, str(ram)], check=True)
-    boot = output/'boot.img'
-    subprocess.run([sys.executable, str(BOOT/'build-android-boot-v0.py'),
-                    '--kernel', str(package/'Image.gz'), '--ramdisk', str(ram), '--dtb', str(dtb),
-                    '--name', NAME, '--cmdline', CMDLINE,
-                    '--kernel-addr', '0x40200000', '--ramdisk-addr', '0x45000000',
-                    '--second-addr', '0x40f00000', '--tags-addr', '0x44000000',
-                    '--lk-android8', '--output', str(boot)], check=True, stdout=subprocess.DEVNULL)
-    subprocess.run([sys.executable, str(BOOT/'analyze-lk-boot-image.py'), '--validate-lk',
-                    '--expected-image-gz', str(package/'Image.gz'), '--expected-ramdisk', str(ram),
-                    '--expected-dtb', str(dtb), '--expected-name', NAME,
-                    '--expected-cmdline', CMDLINE, str(boot)], check=True, stdout=subprocess.DEVNULL)
-    raw = boot.read_bytes()
-    assert len(raw) < 16777216, len(raw)
-    padded = output/'boot2-padded.img'
-    padded.write_bytes(raw + bytes(16777216 - len(raw)))
+    padded = image(package, ram, dtb, output, 'boot2-padded.img')
+    raw_len = (output/'boot.img').stat().st_size
+    extra = {}
+    if public:
+        # The Gemini 4G's image: the same, with the modem turned on in its DTB.
+        dtb_4g = output/'board-4g.dtb'
+        subprocess.run(['sh', str(HERE/'modem-dt.sh'), str(dtb), str(dtb_4g)], check=True)
+        padded_4g = image(package, ram, dtb_4g, output, 'boot2-4g-padded.img')
+        extra = {'dtb_4g_sha256': sha(dtb_4g), 'boot2_4g_sha256': sha(padded_4g)}
     record = {'release': release, 'package': str(package.name), 'parent_initramfs_sha256': sha(parent),
               'image_gz_sha256': sha(package/'Image.gz'), 'dtb_name': DTB, 'dtb_sha256': sha(dtb), 'modules_sha256': {m.name: sha(m) for m in modules},
               'backlight_policy_sha256': sha(Path(tools)/'backlight-policy'),
               'regulatory_db_sha256': sha(Path(tools)/'regulatory.db'),
               **({} if public else {n.replace('-', '_') + '_sha256': sha(Path(tools)/n)
                                     for n in ('power-status', 'amixer', 'aplay')}),
-              'initramfs_sha256': sha(ram), 'boot_img_bytes': len(raw), 'boot2_sha256': sha(padded)}
+              'initramfs_sha256': sha(ram), 'boot_img_bytes': raw_len, 'boot2_sha256': sha(padded), **extra}
     (output/'station.json').write_text(json.dumps(record, indent=2) + '\n')
     print(json.dumps(record, indent=2))
 

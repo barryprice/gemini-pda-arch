@@ -113,6 +113,7 @@ if [ "${1:-}" = --inside ]; then
 	card=$2
 	target=$3
 	gemian=$4
+	model=$5
 	here=/installer
 	step 'Getting the tools'
 	apk add -q --no-progress curl openssl pacman gnupg gpgv sgdisk e2fsprogs e2fsprogs-extra libarchive-tools bash gcc musl-dev
@@ -224,6 +225,8 @@ C
 	# Which boot partition is this system's, and which is Gemian's: for gemini boot write and the setup.
 	mkdir -p /card/etc/gemini
 	echo "$target $gemian" >/card/etc/gemini/boot-partitions
+	# A Gemini 4G gets the boot image with the modem turned on: gemini boot write reads this too.
+	[ -z "$model" ] || echo "$model" >/card/etc/gemini/model
 
 	step "Copying this $short's firmware"
 	if [ "$device" = cosmo ]; then
@@ -249,10 +252,12 @@ C
 		exit 0
 	fi
 	step 'Writing the boot image'
-	bsdtar -xf /card/var/cache/pacman/pkg/$device-boot-*-any.pkg.tar.xz -C /tmp usr/lib/gemini/boot2.img usr/lib/gemini/flash-boot
+	image=usr/lib/gemini/boot2.img
+	[ "$model" != 4g ] || image=usr/lib/gemini/boot2-4g.img
+	bsdtar -xf /card/var/cache/pacman/pkg/$device-boot-*-any.pkg.tar.xz -C /tmp "$image" usr/lib/gemini/flash-boot
 	if [ "$device" = cosmo ]; then
 		apk add -q --no-progress dtc grep
-		"$here/check-dtbo" /tmp/usr/lib/gemini/boot2.img "$(partition mmcblk0 dtbo)" ||
+		"$here/check-dtbo" "/tmp/$image" "$(partition mmcblk0 dtbo)" ||
 			die "this Cosmo's start program would not accept the new system, so $target was not written: your Cosmo starts as before, and only the card was changed. Please report the line above"
 	fi
 	dev=$(partition mmcblk0 "$target") || die "$target is gone"
@@ -269,7 +274,7 @@ C
 	echo 'Finishing the card'
 	sync
 	umount /card
-	/tmp/usr/lib/gemini/flash-boot /tmp/usr/lib/gemini/boot2.img "$(sum /tmp/usr/lib/gemini/boot2.img)" "$target" ||
+	/tmp/usr/lib/gemini/flash-boot "/tmp/$image" "$(sum "/tmp/$image")" "$target" ||
 		die "$target was not written. Don't start the $short $(keys "$target"). Run: sudo ./gemini-install restore"
 	exit 0
 fi
@@ -400,6 +405,15 @@ case $lcm in
 	;;
 esac
 
+# Which model. Both hand over the same data at start, so only its owner can tell: the modem is
+# turned on in the boot image of a Gemini 4G alone, and every other Gemini never loads it.
+model=
+if [ "$device" = gemini ]; then
+	printf '\nIs this a Gemini 4G, with a SIM card slot, or the Wi-Fi model?\nType 4g or wifi: '
+	read -r model
+	case $model in 4g | wifi) ;; *) die 'stopped; nothing was changed' ;; esac
+fi
+
 capacity=$(cat /sys/class/power_supply/battery/capacity 2>/dev/null || echo 100)
 [ "$capacity" -ge 30 ] || die "the battery is at $capacity %. Charge it to 30 % first"
 
@@ -528,8 +542,8 @@ unshare --mount --propagation private sh -euc '
 	fi
 	exec chroot "$root" /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/root TERM="$TERM" \
 		GEMINI_REPO="$GEMINI_REPO" ARCH_MIRROR="$ARCH_MIRROR" \
-		/bin/sh /installer/gemini-install --inside "/dev/$3" "$4" "$5"
-' sh "$work/root" "$nvdata" "$card" "$target" "$gemian" "$nvdata_at" "$vendor"
+		/bin/sh /installer/gemini-install --inside "/dev/$3" "$4" "$5" "$8"
+' sh "$work/root" "$nvdata" "$card" "$target" "$gemian" "$nvdata_at" "$vendor" "$model"
 
 if [ -n "$only_card" ]; then
 	printf '\nDone. The card is made, and no boot partition was written.\n'

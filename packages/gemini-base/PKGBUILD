@@ -80,7 +80,7 @@ package() {
     install -dm755 "$pkgdir/usr/lib/firmware/mediatek/mt6797"
     # The Gemini 4G's modem. The MD1 calibration loader and its one-shot boot service, and the
     # connection daemon, run only where the kernel made /dev/mt6797-md1-fs-provider, which it does
-    # only where the bootloader loaded the modem.
+    # only with a Gemini 4G's boot image (gemini-boot's boot2-4g.img).
     install -Dm755 -t "$pkgdir/usr/lib/gemini" gemini-modem-calibration md1-fs-register.py mt6797-modem.py modem-switch
     install -Dm644 gemini-modem-calibration.service "$units/gemini-modem-calibration.service"
     ln -s ../gemini-modem-calibration.service "$units/multi-user.target.wants/gemini-modem-calibration.service"

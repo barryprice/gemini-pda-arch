@@ -127,6 +127,7 @@ for name in "${list[@]}"; do
 		"$here/image/release/build-image.sh" "$device" "$out/repo/linux-$device"-[0-9]*.pkg.tar.xz "$cache/image" "$out" >"$out/image.log" 2>&1 ||
 			{ tail -20 "$out/image.log" >&2; echo "build-packages: the boot image failed" >&2; exit 1; }
 		cp "$cache/image/boot.img" "$build/src/boot2.img"
+		[ "$device" != gemini ] || cp "$cache/image/boot-4g.img" "$build/src/boot2-4g.img"
 		;;
 	esac
 	# The recipes are this repository's own, which makepkg sources anyway. Ours need each other

@@ -22,6 +22,8 @@ gemini)
 	python3 "$here/../compose-station.py" --public "$work/linux/usr/lib/gemini/linux" \
 		"$work/parent/out/parent-initramfs.img" "$work/parent/out/tools" "$work/boot2"
 	mv "$work/boot2/boot2-padded.img" "$work/boot.img"
+	# The same with the modem turned on, for a Gemini 4G (gemini-boot's boot2-4g.img).
+	mv "$work/boot2/boot2-4g-padded.img" "$work/boot-4g.img"
 	cp "$work/boot2/station.json" "$out/station.json"
 	;;
 cosmo)
