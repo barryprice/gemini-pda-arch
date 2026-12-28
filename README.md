@@ -68,8 +68,8 @@ has the details.
    which `os/` and `aarch64/` are served: `sudo ARCH_MIRROR=http://... ./gemini-install`. The
    installer uses it for the archive and for the card's package mirror list.
 
-3. Read what it says, and answer its questions: whether to go on, which boot partition, and whether to erase
-   the card. It downloads about 1.5 GB. At the end it says which keys start the new system, and which Gemian.
+3. Read what it says, and answer its questions: whether to go on, whether your Gemini has the 4G modem and
+   you want to load its driver (no, unless you type yes), which boot partition, and whether to erase the card. It downloads about 1.5 GB. At the end it says which keys start the new system, and which Gemian.
 4. Unplug the charger: with it, the Gemini starts again by itself, in a charging mode that cannot start
    the new system. Power the Gemini off, then start it with the keys of your choice:
    - **`boot2`:** hold the silver side key, then press Esc as well until the Gemini vibrates. Let go of Esc, and
@@ -120,15 +120,18 @@ Nothing loads it by itself; use `modprobe`, or name it in a file in `/etc/module
 ### Gemini 4G (X25) modem
 
 The kernel includes the MT6797 modem driver, but the modem is turned on only in the boot image of a Gemini 4G
-(`boot2-4g.img`). Both models hand over the same data at start, so `gemini-install` asks which one it is and
-writes the answer, `4g` or `wifi`, to `/etc/gemini/model`; `gemini boot write` takes the image that it names. On
-any other Gemini the modem's drivers are never loaded. A system installed before this has no such file and
-gets the image without the modem. On a Gemini 4G, turn it on with:
+(`boot2-4g.img`). Both models hand over the same data at start, so `gemini-install` asks whether this Gemini
+has the 4G modem and you want to load its driver. The answer is no unless you type yes; it is written to
+`/etc/gemini/model` as `4g` (yes) or `wifi` (no), and `gemini boot write` takes the image that it names. On any
+other Gemini the modem's drivers are never loaded. A system installed before this has no such file and gets the
+image without the modem. To load the modem's driver later, on a Gemini 4G:
 
 ```sh
 echo 4g | sudo tee /etc/gemini/model
 sudo gemini boot write
 ```
+
+To stop loading it, do the same with `wifi`. Either way, it takes effect at the next start.
 
 With the 4G image, each start reads this unit's own stock `nvdata`, `protect1` and `protect2` partitions
 read-only, registers the calibration in RAM and starts the modem once; nothing needs to be copied from Gemian
