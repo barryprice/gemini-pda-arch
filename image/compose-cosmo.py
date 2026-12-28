@@ -96,6 +96,8 @@ def main(package, parent, tools, output):
     dtb = package/'dtbs/mediatek/cosmo-full.dtb'
     assert b'__symbols__' in dtb.read_bytes(), "the bootloader's overlay needs the device tree's symbols"
     assert len(CMDLINE) <= CMDLINE_MAX
+    # Voltages measured on one Cosmo may be too low for another: they go in that one's /etc/gemini/boot-options.
+    assert 'cosmo_cpu_voltages' not in CMDLINE
     output.mkdir(mode=0o700)
     ram = output/'initramfs.img'
     ram.write_bytes(ramdisk(parent, modules, builtin, tools, release))

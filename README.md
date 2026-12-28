@@ -92,6 +92,9 @@ it, for instance with the battery below 30 %, the note says why; run `sudo gemin
 It writes the partition that this system runs from. To use the other one, name it: `sudo gemini boot write boot3`.
 It saves what that one holds first, and never replaces the Gemian that the installer found.
 
+Kernel options for your device only go in a file, `/etc/gemini/boot-options`: `sudo gemini boot write` adds its lines to the image's own
+options, now and after each update. Without the file, or with the wrong option taken out again, it writes the plain image.
+
 **If a new kernel doesn't start**, go back to the one before it. It is on the card, as
 `/var/lib/gemini/boot-previous.img`. Start Gemian and run there, with `boot3` if you chose that one:
 
