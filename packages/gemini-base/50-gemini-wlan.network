@@ -13,3 +13,6 @@ ActivationPolicy=manual
 
 [Network]
 DHCP=ipv4
+# A roam to another access point takes the link away for a moment. Keep the address meanwhile:
+# without this it was dropped, and took up to 10 s to come back.
+IgnoreCarrierLoss=5s
