@@ -118,7 +118,7 @@ for name in "${list[@]}"; do
 		"$here"/packages/gemini-common/{keymaps,hw-radio.conf,gemini-no-av1.user.js} "$build/src/" ;;
 	cosmo-base) cp "$here"/packages/gemini-common/{keymaps,gemini-no-av1.user.js} "$build/src/" ;;
 	gemini-boot | cosmo-boot)
-		[ "$device" = gemini ] || cp "$here"/packages/gemini-boot/{flash-boot,boot-update,gemini-boot.hook} "$build/src/"
+		[ "$device" = gemini ] || cp "$here"/packages/gemini-boot/{flash-boot,boot-write,boot-update,gemini-boot.hook} "$build/src/"
 		"$here/image/release/build-image.sh" "$device" "$out/repo/linux-$device"-[0-9]*.pkg.tar.xz "$cache/image" "$out" >"$out/image.log" 2>&1 ||
 			{ tail -20 "$out/image.log" >&2; echo "build-packages: the boot image failed" >&2; exit 1; }
 		cp "$cache/image/boot.img" "$build/src/boot2.img"

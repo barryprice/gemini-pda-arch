@@ -384,26 +384,20 @@ You need about 1.5 GB of download, the charger connected, and 10 to 30 minutes,
 depending on your network.
 
 TEXT
-# What panel the loader reports: the desktop works with the NT36672, and the SSD2092 has drivers that no
-# real one has run yet (see the README). This is the loader's hint from tag_videolfb, not a silicon read.
+# The panel that the loader reports. The Gemini's kernel has drivers for both kinds.
 lcm=$(grep -ao 'aeon_[a-z0-9_]*' /proc/device-tree/chosen/atag,videolfb 2>/dev/null | head -n 1)
-case $lcm in
-*ssd2092*)
-	printf 'This %s reports the SSD2092 screen panel (%s).\n' "$short" "$lcm"
-	# The Cosmo's screen driver looks at the panel's name too, and then switches the Cosmo off.
-	[ "$device" != cosmo ] || die 'the new system does not have the driver for it yet, and would switch the Cosmo off at each start. Nothing was changed'
-	printf 'Its drivers are new and not tested on a real one: once the graphical system starts, the screen may\n'
-	printf 'show stripes. Then switch the Gemini off. Its touchscreen may not work either.\n'
-	printf 'Continue only if you want to test it. Type SSD2092 to go on: '
-	read -r answer
-	[ "$answer" = SSD2092 ] || die 'stopped; nothing was changed'
-	;;
-*)
-	printf 'Type yes to go on: '
-	read -r answer
-	[ "$answer" = yes ] || die 'stopped; nothing was changed'
-	;;
-esac
+if [ "$device" = cosmo ]; then
+	case $lcm in
+	*ssd2092*)
+		# The Cosmo's screen driver looks at the panel's name too, and then switches the Cosmo off.
+		printf 'This Cosmo reports the SSD2092 screen panel (%s).\n' "$lcm"
+		die 'the new system does not have the driver for it yet, and would switch the Cosmo off at each start. Nothing was changed'
+		;;
+	esac
+fi
+printf 'Type yes to go on: '
+read -r answer
+[ "$answer" = yes ] || die 'stopped; nothing was changed'
 
 # The 4G modem. Both models hand over the same data at start, so only its owner can tell: the
 # modem's driver is loaded only from the boot image of a Gemini 4G, and every other Gemini never
