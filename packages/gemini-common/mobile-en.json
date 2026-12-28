@@ -35,5 +35,16 @@
   "tile.mobile": "Mobile",
   "osd.on": "Mobile On",
   "osd.off": "Mobile Off",
-  "osd.starting": "Turning Mobile On…"
+  "osd.starting": "Turning Mobile On…",
+  "state.choose": "Choose a connection",
+  "hint.choose": "This SIM card has more than one possible connection. Choose yours in the connection settings.",
+  "settings": "Connection settings",
+  "error.settings": "The connection settings could not be opened.",
+  "error.data.no-sim": "No SIM card was found. Put it in, then try again.",
+  "error.data.pin": "This SIM card asks for a PIN, which is not supported yet.",
+  "error.data.no-signal": "No connection: out of reach, or the wrong APN.",
+  "error.data.modem": "The modem does not answer. Restart the Gemini.",
+  "error.data.config": "The settings of mobile data cannot be read or written.",
+  "error.data.changed": "The SIM card was changed. Try again.",
+  "error.data.interrupted": "Stopped by another switch."
 }

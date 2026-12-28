@@ -5,10 +5,10 @@
 # when the image stays in its own shell, never with the card's system. Like the shell on the
 # screen it asks for no password: whoever holds the Gemini and its cable has both.
 #   a computer's USB cable   nc 10.15.19.82 23
-#   a serial cable           921600 baud, on ttyS0, with a kernel that can switch the port
+#   a serial cable           921600 baud, on ttyS0
 # The port carries one of them at a time. It is USB's until no computer has answered for 30 s;
-# then it is the serial line's until the next start. The kernel has no such switch yet, so for
-# now it keeps waiting for a computer.
+# then it is the serial line's until the next start. The switch is patch 1102 of
+# gemini-pda-linux; a kernel without it keeps waiting for a computer.
 export PATH=/bin
 bb=/bin/busybox
 mux=/sys/module/kernel/parameters/mt6797_uart_mux

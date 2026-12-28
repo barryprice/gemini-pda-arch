@@ -35,6 +35,7 @@ print("\n".join(missing), end="", file=sys.stderr)
 sys.exit(bool(missing))
 PY
 python3 -B -m unittest discover -s packages/gemini-common/tests || fail 'the desktop tests'
+python3 -B -m unittest discover -s packages/gemini-base/tests || fail 'the modem tests'
 python3 -B -m unittest discover -s packages/gnss-mt6797d || fail 'the GPS tests'
 [ "$failed" = 0 ] && echo check=pass
 exit "$failed"

@@ -35,5 +35,16 @@
   "tile.mobile": "モバイル",
   "osd.on": "モバイルオン",
   "osd.off": "モバイルオフ",
-  "osd.starting": "モバイル起動中…"
+  "osd.starting": "モバイル起動中…",
+  "state.choose": "接続先を選んでください",
+  "hint.choose": "このSIMカードには接続先の候補が複数あります。接続の設定で選んでください。",
+  "settings": "接続の設定",
+  "error.settings": "接続の設定を開けませんでした。",
+  "error.data.no-sim": "SIMカードが見つかりません。挿してから、もう一度お試しください。",
+  "error.data.pin": "このSIMカードはPINを求めますが、まだ対応していません。",
+  "error.data.no-signal": "接続できません。圏外か、APNが違います。",
+  "error.data.modem": "モデムが応答しません。Geminiを再起動してください。",
+  "error.data.config": "モバイルデータの設定を読み書きできません。",
+  "error.data.changed": "SIMカードが替わりました。もう一度お試しください。",
+  "error.data.interrupted": "別の切り替えで中断されました。"
 }

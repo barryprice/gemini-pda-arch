@@ -4,7 +4,7 @@
 local M = {}
 
 function M.glyph(modem)
-  if modem.view == "no-sim" or modem.view == "pin" or modem.view == "puk" then
+  if modem.view == "no-sim" or modem.view == "pin" or modem.view == "puk" or modem.view == "choose" then
     return "device-sim"
   end
   -- Starting takes about 20 seconds: no struck-out sign while the switch is on.

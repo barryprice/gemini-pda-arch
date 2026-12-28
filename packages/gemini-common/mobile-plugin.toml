@@ -12,7 +12,7 @@ license = "MIT"
 dependencies = ["modemmanager", "dbus"]
 tags = ["modem", "network"]
 icon = "cell-signal-5"
-description = "Mobile network signal, switch and SIM PIN, through ModemManager."
+description = "Mobile network signal, switch and SIM PIN, through ModemManager or the modem's own service."
 
 [[service]]
 id = "modem"

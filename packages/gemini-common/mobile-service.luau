@@ -8,6 +8,10 @@
 -- off only when ModemManager says that the radio is, whatever the switching answered.
 -- Nothing is polled: dbus-monitor reports changes, and only then the state is read. It neither
 -- starts ModemManager nor needs rights. IMEI and SIM numbers are never kept, shown or logged.
+-- With BACKEND=data in modem.conf (the Gemini 4G) there is no ModemManager: the modem's own service
+-- keeps its state in the file STATE names, read every few seconds, and SWITCH, through sudo, switches
+-- mobile data on and off. It has no flight mode and no PIN; SETTINGS opens the page that chooses the
+-- connection.
 
 local CONF = "/usr/share/gemini/modem.conf"
 local MM = "org.freedesktop.ModemManager1"
@@ -53,7 +57,78 @@ local function readConf()
   for key, value in string.gmatch("\n" .. text, "\n([%u_]+)=([^\n]*)") do
     out[key] = value
   end
+  if out.BACKEND == "data" then
+    return if out.STATE and out.SWITCH then out else nil
+  end
   return if out.UNIT and string.match(out.UNIT, "^[%w@_.-]+%.service$") then out else nil
+end
+
+-- The data backend ---------------------------------------------------------------------------------
+
+local DATA_VIEW = { off = "off", connecting = "starting", connected = "on", failed = "failed", ["no-sim"] = "no-sim", choose = "choose" }
+local DATA_POLL_MS = 2000
+local data = nil -- what STATE holds
+
+local function dataPublish()
+  local out = { view = "off", on = false, canSwitch = true, busy = wanted ~= nil, signal = 0, error = failure, backend = "data" }
+  out.experimental = conf.EXPERIMENTAL == "yes"
+  out.settings = conf.SETTINGS ~= nil
+  local view = data and DATA_VIEW[data.state]
+  if view then
+    out.view, out.on = view, view ~= "off"
+    if type(data.operator) == "string" and data.operator ~= "" then
+      out.operator = data.operator
+    end
+    if view == "on" and type(data.bars) == "number" then
+      out.signal = math.clamp(math.floor(data.bars), 0, 5) * 20
+    end
+    if view == "failed" and out.error == nil and type(data.reason) == "string" and data.reason ~= "" then
+      out.error = "data." .. data.reason
+    end
+  end
+  if wanted ~= nil then
+    out.on = wanted
+    if wanted then
+      out.view = "starting"
+    end
+  end
+  noctalia.state.set("modem", out)
+end
+
+local function dataRead()
+  local text = noctalia.fileExists(conf.STATE) and noctalia.readFile(conf.STATE)
+  local ok, value = pcall(noctalia.json.decode, text or "")
+  data = if text and ok and type(value) == "table" then value else nil
+end
+
+-- The answer of SWITCH: one line of JSON, {result, reason}, also when it did not work.
+local function dataSwitched(result)
+  wanted = nil
+  local ok, reply = pcall(noctalia.json.decode, result.stdout or "")
+  if ok and type(reply) == "table" and reply.result == "failed" and type(reply.reason) == "string" then
+    failure = "data." .. reply.reason
+  elseif result.exitCode ~= 0 then
+    failure = noctalia.string.trim(string.gsub(result.stderr or "", "%s+", " "))
+    if failure == "" then
+      failure = if result.timedOut then "timeout" else tostring(result.exitCode)
+    end
+  end
+  dataRead()
+  dataPublish()
+end
+
+local function dataSwitch(on)
+  failure, wanted = nil, on
+  dataPublish()
+  noctalia.runAsync({ "sudo", "-n", conf.SWITCH, if on then "on" else "off" }, dataSwitched, 150000)
+end
+
+local function dataSettings()
+  -- Without a callback: with one, Noctalia ends the command after a while.
+  if not noctalia.runAsync({ "foot", "--app-id=" .. conf.SETTINGS, "gemini", "modem", "setup" }) then
+    failure = "settings"
+    dataPublish()
+  end
 end
 
 local function powered()
@@ -81,6 +156,10 @@ local function needsRestart()
 end
 
 local function publish()
+  if conf and conf.BACKEND == "data" then
+    dataPublish()
+    return
+  end
   local out = { view = "hidden", on = false, canSwitch = false, busy = wanted ~= nil, signal = 0, error = failure }
   if conf == nil then
     noctalia.state.set("modem", out)
@@ -347,7 +426,14 @@ refresh = function()
 end
 
 function update()
-  if conf then
+  if conf and conf.BACKEND == "data" then
+    dataRead()
+    if wanted == nil and failure and data and data.state ~= "failed" then
+      failure = nil
+    end
+    dataPublish()
+    show()
+  elseif conf then
     refresh()
   end
 end
@@ -365,6 +451,10 @@ local function setPower(on)
 end
 
 local function switch(on)
+  if conf.BACKEND == "data" then
+    dataSwitch(on)
+    return
+  end
   failure, wanted, asked = nil, on, nil
   if on and not powered() then
     setPower(true)
@@ -382,6 +472,10 @@ noctalia.state.watch("request", function(request)
     if wanted == nil and noctalia.state.get("modem").canSwitch then
       switch(request.what == "on")
     end
+  elseif request.what == "settings" and conf.BACKEND == "data" and conf.SETTINGS then
+    dataSettings()
+  elseif conf.BACKEND == "data" then
+    return
   elseif request.what == "power-off" and powered() then
     failure, wanted = nil, false
     setPower(false)
@@ -422,15 +516,18 @@ function onIpc(event)
 end
 
 function onResume()
-  if conf then
-    refresh()
-  end
+  update()
 end
 
 noctalia.setUpdateInterval(NEVER_MS)
 conf = readConf()
 publish()
-if conf then
+if conf and conf.BACKEND == "data" then
+  dataRead()
+  shown = data ~= nil and DATA_VIEW[data.state] ~= nil and data.state ~= "off"
+  dataPublish()
+  noctalia.setUpdateInterval(DATA_POLL_MS)
+elseif conf then
   -- systemd's object path of the service: what isn't a letter or digit becomes _ and its hex code.
   local object = string.gsub(conf.UNIT, "[^%w]", function(c)
     return string.format("_%02x", string.byte(c))

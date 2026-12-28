@@ -1,12 +1,14 @@
 --!nonstrict
 -- The control centre's Mobile tab: the switch, what the modem says, the SIM's PIN when it asks for one,
--- and the modem's power while its radio is off. A switch that could do nothing is greyed out.
+-- and the modem's power while its radio is off. A switch that could do nothing is greyed out. On the
+-- Gemini 4G (the data backend) a button opens the page that chooses the connection instead.
 
 local look = require("./look.luau")
 
 local CAN_POWER_OFF = { flight = true, idle = true, pin = true, puk = true, silent = true, failed = true, ["no-sim"] = true }
 local HAS_HINT = { on = true, puk = true, crashed = true, stopped = true }
-local KNOWN_ERRORS = { pin = true, start = true, ["still-on"] = true, ["still-off"] = true }
+local KNOWN_ERRORS = { pin = true, start = true, ["still-on"] = true, ["still-off"] = true, settings = true }
+local DATA_ERRORS = { ["no-sim"] = true, pin = true, ["no-signal"] = true, modem = true, config = true, changed = true, interrupted = true }
 
 -- As Noctalia draws its own cards.
 local BORDER = if noctalia.getSetting("shell.card_borders") == false then nil else "outline_variant"
@@ -90,7 +92,10 @@ local function render()
     end
   end
 
-  if HAS_HINT[view] then
+  if view == "choose" then
+    table.insert(rows, text("hint.choose"))
+  end
+  if HAS_HINT[view] and not (view == "on" and modem.backend == "data") then
     local again = if (view == "crashed" or view == "stopped") and modem.needsRestart then ".restart" else ""
     table.insert(rows, text("hint." .. view .. again))
   end
@@ -98,19 +103,36 @@ local function render()
     table.insert(rows, text("hint.experimental"))
   end
   if modem.error then
-    local known = KNOWN_ERRORS[modem.error]
+    local reason = string.match(modem.error, "^data%.(.+)$")
+    local known = KNOWN_ERRORS[modem.error] or reason ~= nil and DATA_ERRORS[reason]
     table.insert(
       rows,
       ui.label({
         key = "error",
-        text = if known then noctalia.tr("error." .. modem.error) else noctalia.tr("error.other", { reason = modem.error }),
+        text = if known
+          then noctalia.tr("error." .. modem.error)
+          else noctalia.tr("error.other", { reason = reason or modem.error }),
         fontSize = 12,
         color = "error",
         maxLines = 4,
       })
     )
   end
-  if (CAN_POWER_OFF[view] or modem.error == "still-on") and not modem.busy then
+  if modem.settings then
+    table.insert(
+      rows,
+      ui.button({
+        key = "settings",
+        text = noctalia.tr("settings"),
+        variant = if view == "choose" then "primary" else "outline",
+        controlSize = "sm",
+        onClick = function()
+          ask({ what = "settings" })
+        end,
+      })
+    )
+  end
+  if modem.backend ~= "data" and (CAN_POWER_OFF[view] or modem.error == "still-on") and not modem.busy then
     table.insert(
       rows,
       ui.button({

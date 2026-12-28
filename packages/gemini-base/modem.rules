@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: MIT
+# The kernel makes this device only where the bootloader loaded the modem, on a Gemini 4G. Then the
+# mobile network's icon, tile and tab are shown (modem.conf).
+ACTION=="add", KERNEL=="mt6797-md1-fs-provider", RUN+="/usr/bin/install -Dm644 /usr/lib/gemini/modem.conf /run/gemini/modem.conf"

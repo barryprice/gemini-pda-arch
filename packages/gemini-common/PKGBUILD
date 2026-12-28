@@ -4,7 +4,7 @@
 # device.conf. Paths, units and the gemini command have the Gemini's name on both.
 pkgname=gemini-common
 pkgver=100
-pkgrel=8
+pkgrel=9
 pkgdesc='Gemini PDA and Cosmo Communicator setup: first boot, Umbriel and Noctalia session, power, desktop defaults'
 arch=('aarch64')
 url='https://github.com/ixoo/gemini-pda-arch'
@@ -41,8 +41,8 @@ optdepends=('perf: profiling' 'trace-cmd: tracing' 'powertop: what wakes the CPU
 backup=('etc/iwd/main.conf' 'etc/vconsole.conf' 'etc/geoclue/conf.d/95-gemini.conf'
         'etc/sudoers.d/10-gemini-wheel' 'etc/sudoers.d/20-gemini-cpus-dark' 'etc/gemini/battery-guard.conf'
         'etc/UPower/UPower.conf.d/50-gemini.conf' 'etc/mpv/mpv.conf')
-# The -base packages held these files: gemini-base until 104, cosmo-base until 99.
-conflicts=('power-profiles-daemon' 'tuned-ppd' 'gemini-base<105' 'cosmo-base<100')
+# The -base packages held these files: gemini-base until 105, cosmo-base until 99.
+conflicts=('power-profiles-daemon' 'tuned-ppd' 'gemini-base<106' 'cosmo-base<100')
 options=('!debug' '!strip')
 install=gemini-common.install
 source=(user-realtime.conf gemini-modules.service module-aliases gemini-audio.service display-boot gemini-display.service

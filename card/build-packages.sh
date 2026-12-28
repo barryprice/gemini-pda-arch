@@ -118,7 +118,8 @@ for name in "${list[@]}"; do
 	mkdir -p "$build/src" "$build/out"
 	cp -R "$dir"/. "$build/src/"
 	case $name in
-	gemini-base) cp "$here"/image/initramfs/{audio-start,display-start} "$here"/packages/gemini-common/{keymaps,hw-radio.conf,gemini-no-av1.user.js} "$build/src/" ;;
+	gemini-base) cp "$here"/image/initramfs/{audio-start,display-start} "$here"/image/tools/md1-fs-register.py \
+		"$here"/packages/gemini-common/{keymaps,hw-radio.conf,gemini-no-av1.user.js} "$build/src/" ;;
 	cosmo-base) cp "$here"/packages/gemini-common/{keymaps,gemini-no-av1.user.js} "$build/src/" ;;
 	gemini-boot | cosmo-boot)
 		device=${name%-boot}

@@ -24,7 +24,8 @@ font_scale = 1.3
 # the same panel"): the network, bluetooth, volume and battery icons open it.
 start  = ["clock", "workspaces"]
 center = []
-# The input method first (gemini-common's plugin); its icon hides itself without fcitx5.
+# The input method first (gemini-common's plugin); its icon hides itself without fcitx5. The mobile
+# network's icon comes with noctalia-mobile.toml, which first-login links in.
 end    = ["gemini/input-method:indicator", "network", "bluetooth", "volume", "battery"]
 
 [widget.clock]

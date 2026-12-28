@@ -2,14 +2,15 @@
 # The Gemini PDA's own part of the setup of the Arch root: what depends on its hardware. The rest is in
 # gemini-common, whose scripts read device.conf.
 # Built by card/build-packages.sh, which stages here the boot image's audio-start and display-start, and
-# gemini-common's keymaps, hw-radio.conf and gemini-no-av1.user.js, so each file has one copy in the repository.
+# gemini-common's keymaps, hw-radio.conf and gemini-no-av1.user.js, and the MD1 calibration loader, so each
+# file has one copy in the repository.
 pkgname=gemini-base
-pkgver=105
+pkgver=106
 pkgrel=1
-pkgdesc='Gemini PDA hardware setup: drivers, sound, CPU profiles, charger, sleep, keyboard layouts'
+pkgdesc='Gemini PDA hardware setup: drivers, sound, CPU profiles, charger, sleep, keyboard layouts, 4G modem'
 arch=('any')
 url='https://github.com/ixoo/gemini-pda-arch'
-license=('MIT' 'custom:xkeyboard-config')
+license=('MIT' 'Apache-2.0' 'custom:xkeyboard-config')
 # The keyboard layouts: Gemian's fork of xkeyboard-config, under xkeyboard-config's permissive
 # licence. Fetched pinned, never kept in this repository.
 _xkbrev=64c6c0e4d5df00babe215f26eb5ca5b2e28c0ee9
@@ -17,17 +18,23 @@ _xkbrev=64c6c0e4d5df00babe215f26eb5ca5b2e28c0ee9
 # Debian's console-setup (GPL-2.0-or-later), fetched pinned; it is not installed.
 _csver=1.216
 makedepends=('perl' 'kbd' 'xkeyboard-config')
-depends=('gemini-common>=100-5')
+depends=('gemini-common>=100-9' 'python')
 conflicts=('cosmo-base')
+backup=('etc/sudoers.d/21-gemini-modem')
 options=('!debug' '!strip')
 source=(device.conf noctalia-device.toml libcamera.yaml gemini-no-av1.user.js audio-start display-start wifi-start sleep-radios hw-load
         cpu-profile cpus-dark firmware-needs AGENTS.md keymaps HiFi.conf modules-load.conf hw-radio.conf
         mt6797-mt6351.conf gemini-serial-console.service
         usb-autosuspend.rules gemini-sodi.service spm-sleep.conf gemini-big-cores.service
+        gemini-modem-calibration gemini-modem-calibration.service md1-fs-register.py
+        mt6797-modem.py modem-connect modem-disconnect modem-status gemini-modem.service
+        gemini-modem-sleep modem_carriers.py modem_store.py carriers.json carrier-hints.json carriers.LICENSE
+        modem-switch modem-setup sudoers-modem modem.conf modem.rules
         "layouts.xkb::https://raw.githubusercontent.com/gemian/xkeyboard-config/${_xkbrev}/symbols/planet_vndr/gemini"
         "xkeyboard-config-COPYING::https://raw.githubusercontent.com/gemian/xkeyboard-config/${_xkbrev}/COPYING"
         "ckbcomp-${_csver}::https://salsa.debian.org/installer-team/console-setup/-/raw/debian/${_csver}/Keyboard/ckbcomp")
 sha256sums=(SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP
+            SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP
             '56baafdde43da9e3d66474f231a9bfd9d8d9fda40cd4c4af939ae1251db426cb'
             '6ca90f4b67dced4062894d6d77f4cc39343df9e359fc12f5e5d3c89ef2a3ef6d'
             '2a2c8d95973ad6b18d05a4667497d78e4bf97a0d69e4a1870750a19a2a75af6d')
@@ -71,4 +78,25 @@ package() {
     # The firmware and the device's Wi-Fi record (WIFI.storage) are copied in by gemian-firmware,
     # outside any package; the root never mounts nvdata.
     install -dm755 "$pkgdir/usr/lib/firmware/mediatek/mt6797"
+    # The Gemini 4G's modem. The MD1 calibration loader and its one-shot boot service, and the
+    # connection daemon, run only where the kernel made /dev/mt6797-md1-fs-provider, which it does
+    # only where the bootloader loaded the modem.
+    install -Dm755 -t "$pkgdir/usr/lib/gemini" gemini-modem-calibration md1-fs-register.py mt6797-modem.py modem-switch
+    install -Dm644 gemini-modem-calibration.service "$units/gemini-modem-calibration.service"
+    ln -s ../gemini-modem-calibration.service "$units/multi-user.target.wants/gemini-modem-calibration.service"
+    install -Dm755 -t "$pkgdir/usr/lib/gemini/cmd" modem-connect modem-disconnect modem-status modem-setup
+    install -Dm644 -t "$pkgdir/usr/lib/gemini" modem_carriers.py modem_store.py carriers.json carrier-hints.json
+    install -Dm644 carriers.LICENSE "$pkgdir/usr/share/licenses/$pkgname/carriers.LICENSE"
+    install -Dm644 gemini-modem.service "$units/gemini-modem.service"
+    ln -s ../gemini-modem.service "$units/multi-user.target.wants/gemini-modem.service"
+    # Suspend keeps working while the modem is active: s2idle for that cycle.
+    install -Dm755 gemini-modem-sleep "$pkgdir/usr/lib/systemd/system-sleep/gemini-modem-sleep"
+    install -m440 -D sudoers-modem "$pkgdir/etc/sudoers.d/21-gemini-modem"
+    # The mobile network's icon, tile and tab (gemini-common's plugin gemini/mobile) show where
+    # /usr/share/gemini/modem.conf is. Here that is a link to /run/gemini/modem.conf, which udev
+    # puts there when the modem's device comes, so a Gemini without one shows none of them.
+    install -Dm644 modem.conf "$pkgdir/usr/lib/gemini/modem.conf"
+    install -dm755 "$pkgdir/usr/share/gemini"
+    ln -s /run/gemini/modem.conf "$pkgdir/usr/share/gemini/modem.conf"
+    install -Dm644 modem.rules "$pkgdir/usr/lib/udev/rules.d/70-gemini-modem.rules"
 }
