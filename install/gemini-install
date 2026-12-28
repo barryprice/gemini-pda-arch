@@ -405,13 +405,21 @@ case $lcm in
 	;;
 esac
 
-# Which model. Both hand over the same data at start, so only its owner can tell: the modem is
-# turned on in the boot image of a Gemini 4G alone, and every other Gemini never loads it.
+# The 4G modem. Both models hand over the same data at start, so only its owner can tell: the
+# modem's driver is loaded only from the boot image of a Gemini 4G, and every other Gemini never
+# loads it. No, the default, is right for the Wi-Fi model and for anyone not sure. The Cosmo's
+# modem has a package of its own instead (cosmo-modem).
 model=
 if [ "$device" = gemini ]; then
-	printf '\nIs this a Gemini 4G, with a SIM card slot, or the Wi-Fi model?\nType 4g or wifi: '
-	read -r model
-	case $model in 4g | wifi) ;; *) die 'stopped; nothing was changed' ;; esac
+	printf '\nDoes this Gemini have the 4G modem, with a SIM card slot, and do you want to load its\n'
+	printf 'driver for mobile data? On the Wi-Fi model, answer no. You can change it later.\n'
+	printf 'Type yes or no [no]: '
+	read -r answer
+	case $answer in
+	yes | y | YES | Yes) model=4g ;;
+	'' | no | n | NO | No) model=wifi ;;
+	*) die 'stopped; nothing was changed' ;;
+	esac
 fi
 
 capacity=$(cat /sys/class/power_supply/battery/capacity 2>/dev/null || echo 100)
