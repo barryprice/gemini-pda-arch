@@ -163,8 +163,8 @@ the charger; and about half an hour. Then:
 Android, Gemian and their data are not touched. To undo it, start Gemian, run `sudo ./gemini-install restore`, and choose Gemian in the menu the
 next time too; `sudo ./gemini-install name-slot back` gives the slot its first name again.
 
-**Not there yet:** calls, texts and mobile data (`cosmo-modem` is a package of its own that nothing installs or starts), FM radio, the
-fingerprint reader, video recording by hardware, notices on the cover display, and more than Wi-Fi's WPA2.
+**Not there yet:** calls, texts and mobile data (`cosmo-modem` is a package of its own that nothing installs or starts), FM radio, sleep
+(switch it off when you put it away), the fingerprint reader, video recording by hardware, notices on the cover display, and more than Wi-Fi's WPA2.
 
 ### Signatures
 

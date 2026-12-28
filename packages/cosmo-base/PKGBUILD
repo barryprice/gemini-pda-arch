@@ -4,7 +4,7 @@
 # Built by card/build-packages.sh, which stages gemini-common's keymaps and gemini-no-av1.user.js here.
 pkgname=cosmo-base
 pkgver=100
-pkgrel=5
+pkgrel=6
 pkgdesc='Cosmo Communicator hardware setup: drivers, sound, CPU profiles, charger, sleep, keyboard layouts'
 arch=('any')
 url='https://github.com/ixoo/gemini-pda-arch'
@@ -25,11 +25,11 @@ source=(device.conf noctalia-device.toml libcamera.yaml gemini-no-av1.user.js au
         cpu-profile cpus-dark firmware-needs AGENTS.md keymaps HiFi.conf bluetooth-address cosmo.conf
         cosmo-modprobe.conf cosmo-system.conf cosmo-modules.conf cosmo-session.conf cosmo-gnss.conf usb-link torch torch.desktop
         cover-display cosmo-cover.service torch-plugin.toml torch-shortcut.luau torch-en.json torch-ja.json noctalia-tiles.toml
-        heat cosmo-heat.service modules-load.conf
+        heat cosmo-heat.service modules-load.conf cosmo-sleep.conf
         "layouts.xkb::https://raw.githubusercontent.com/gemian/xkeyboard-config/${_xkbrev}/symbols/planet_vndr/cosmo"
         "xkeyboard-config-COPYING::https://raw.githubusercontent.com/gemian/xkeyboard-config/${_xkbrev}/COPYING"
         "ckbcomp-${_csver}::https://salsa.debian.org/installer-team/console-setup/-/raw/debian/${_csver}/Keyboard/ckbcomp")
-sha256sums=(SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP
+sha256sums=(SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP
             'd4b762a380517f9f923af72f159a88a6162206ca8b1a3bb6597e5cb71ada6156'
             '6ca90f4b67dced4062894d6d77f4cc39343df9e359fc12f5e5d3c89ef2a3ef6d'
             '2a2c8d95973ad6b18d05a4667497d78e4bf97a0d69e4a1870750a19a2a75af6d')
@@ -77,6 +77,7 @@ package() {
     install -Dm644 cosmo-modprobe.conf "$pkgdir/usr/lib/modprobe.d/cosmo.conf"
     install -Dm644 modules-load.conf "$pkgdir/usr/lib/modules-load.d/cosmo.conf"
     install -Dm644 cosmo-system.conf "$pkgdir/usr/lib/systemd/system.conf.d/50-cosmo.conf"
+    install -Dm644 cosmo-sleep.conf "$pkgdir/usr/lib/systemd/sleep.conf.d/60-cosmo.conf"
     install -Dm644 cosmo-modules.conf "$units/gemini-modules.service.d/50-cosmo.conf"
     install -Dm644 cosmo-session.conf "$units/gemini-session@.service.d/50-cosmo.conf"
     install -Dm644 cosmo-session.conf "$units/gemini-firstboot.service.d/50-cosmo.conf"

@@ -60,11 +60,9 @@ user, in their own words, asks for that exact action and has been told what it r
 
 ## Power
 
-- On battery, the screen turns off after 2 minutes idle, and the Cosmo suspends after 10. Closing the lid on
-  battery suspends it.
-- A long task on battery can therefore stop half-way. Tell the user before starting one, suggest the charger,
-  or run it under `systemd-inhibit --what=sleep:handle-lid-switch --why="..." COMMAND`.
-  Over SSH that is refused; there it needs `sudo`.
+- On battery, the screen turns off after 2 minutes idle, and when the lid closes.
+- The Cosmo does not suspend: that is switched off in `/usr/lib/systemd/sleep.conf.d/60-cosmo.conf` until it is
+  proven to wake. So it draws power with the lid closed too. Don't switch it on unless the user asks.
 - Don't add timers, polling loops or background services unless asked: each wakeup costs battery.
 
 ## The user's own instructions
