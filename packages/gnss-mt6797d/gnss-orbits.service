@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: MIT
 # Downloads the GPS satellites' orbits for the next start of the GPS, which stays off.
 # gnss-orbits.timer runs it; the daemon itself looks at the screen, Wi-Fi and the kept orbits,
-# and does nothing most times.
+# and does nothing most times. GNSS_AHEAD=on in /etc/conf.d/gnss-mt6797 switches it on.
 [Unit]
 Description=GPS orbits ahead of time
 
 [Service]
 Type=oneshot
-Environment=GNSS_ASSIST=on GNSS_AHEAD=on
+Environment=GNSS_ASSIST=on GNSS_AHEAD=off
 EnvironmentFile=-/etc/conf.d/gnss-mt6797
 # The cheap checks come first, without starting Python. While the GPS runs, it gets and keeps the
 # orbits itself. A Condition in [Unit] is no use here: OnUnitInactiveSec counts from a run.
