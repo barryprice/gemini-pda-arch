@@ -1,19 +1,33 @@
 Arch Linux ARM on a microSD card, with a mainline Linux 7.4 kernel and a Wayland desktop. **It now works on both devices: the Gemini PDA and the Cosmo Communicator.** Your Gemian stays as it is, and so does Android on a Cosmo.
 
-**Already installed on a Gemini?** There is nothing to do. This release brings no new packages for the Gemini: they are those of [v2.5.0](https://github.com/ixoo/gemini-pda-arch/releases/tag/v2.5.0).
+**Already installed on a Gemini?** Run `sudo pacman -Syu`, switch the Gemini off, and start it as always: hold the side key throughout, and press Esc until it vibrates. You get a new kernel and nearly everything below. If something is wrong afterwards, [go back to the kernel before it](https://github.com/ixoo/gemini-pda-arch#if-a-new-kernel-doesnt-start).
 
 > **This is unfinished software. You use it at your own risk.** It can lose your data, stop working or damage your device, and it comes with no warranty and no promise of support. Back up your device first. Don't rely on it for calls, alarms or anything important.
 
 **[How to install it](https://github.com/ixoo/gemini-pda-arch#install-it).** The steps are the same for both. You need a Gemini or a Cosmo with Gemian, a microSD card of 8 GB or more, which is erased, the charger and about half an hour. To undo it, run `sudo ./gemini-install restore` in Gemian.
 
-## New
+## New for the Cosmo
 
 - **The Cosmo Communicator.** The same installer sees which device it runs on, and gives the Cosmo its own kernel and setup. The desktop, the keys and the `gemini` commands are the Gemini's.
-- **The installer** says more clearly what it does, and no longer shows warnings that need no answer. On a Gemini with a larger Wi-Fi calibration record, it now takes that one too.
+
+## New for the Gemini
+
+- **Wi-Fi:** WPA3-Personal, protected management frames, roaming between access points, radar channels on 5 GHz, and quicker answers on a quiet link. From Vasilis Papavasiliou and ozero.
+- **Wi-Fi on a Gemini without a factory address:** the larger calibration record that some have is taken, and one that holds no address gets a fixed one of its own. Found by Barry Price.
+- **The SSD2092 screen that some Geminis have works,** touch included. Its owner reported that for v2.5.0; the warnings about it are gone.
+- **GPS** uses GLONASS satellites as well.
+- **Japanese:** the setup and the desktop in Japanese, typing with conversion, and the print of your keys drawn on the page where you choose them. You can have Japanese keys with an English desktop.
+- **Kept from now on:** the boot image that an update replaces, in `/var/lib/gemini/boot-previous.img`.
+- **Experimental: mobile data on the Gemini 4G (X25),** by ozero, on work by georgewhewell and hzykiss. The installer asks whether to load the modem's driver, and no is the default; a Gemini that is already installed stays without it until you [turn it on](https://github.com/ixoo/gemini-pda-arch#gemini-4g-x25-modem). It ran on one Gemini 4G with Linux 7.3.8, and **not yet with the Linux 7.4 in this release: 4G owners wanted.** Switching mobile data off switches the radio off; the modem itself stays on until you restart, and the Gemini doesn't sleep as deeply until then. No calls, SMS or SIM PIN.
+
+## New for both
+
+- **The installer** says more clearly what it does, and no longer shows warnings that need no answer.
+- **One set of packages** for nearly everything, so that the Gemini and the Cosmo get the same fixes at the same time.
 
 ## What works
 
-**On the Gemini:** display and touch, the keyboard with its Fn layer, sound, Wi-Fi, Bluetooth audio, the front camera in the browser, GPS under open sky, hardware video decoding, sleep, and updates with `pacman`. The [support matrix](https://github.com/ixoo/gemini-pda-mainline/blob/main/docs/HARDWARE_SUPPORT.md) has each one with its limits. Not there: calls, SMS and mobile data, the rear camera if your model has one, WPA3 and company Wi-Fi networks, and an external display.
+**On the Gemini:** display and touch, the keyboard with its Fn layer, sound, Wi-Fi, Bluetooth audio, the front camera in the browser, GPS under open sky, hardware video decoding, sleep, a charge limit of 80 %, and updates with `pacman`. The [support matrix](https://github.com/ixoo/gemini-pda-mainline/blob/main/docs/HARDWARE_SUPPORT.md) has each one with its limits. Not there: calls, SMS, the rear camera if your model has one, company Wi-Fi networks, and an external display.
 
 **On the Cosmo:** display and touch, the keyboard with its Fn layer, the speakers, Wi-Fi, both cameras, GPS under open sky, hardware video decoding, a charge limit of 80 %, and Japanese typing. Not there: calls, SMS and mobile data, **sleep**, **the SSD2092 screen that some have (the installer stops there)**, FM radio, the fingerprint reader, WPA3 and company Wi-Fi networks. A switch for the modem is there, experimental and off. [All of it](https://github.com/ixoo/gemini-pda-arch#on-the-cosmo).
 
@@ -25,8 +39,10 @@ The installer and each device's package list, which holds the checksum of every 
 
 - **On one Cosmo,** with the NT36672 screen and Planet's bootloader still locked: the installer from Gemian, the first start with its pages, the desktop, `restore`, and then Gemian and Android again. It was a trial build, signed with trial keys. Giving the free start slot its name was tried on a copy of a partition table only: that Cosmo's had it already.
 - **The Cosmo's modem,** without a SIM card: 20 short starts in a row, among them some with fresh settings, after a full power-off and after a sleep of 60 s. No crash. With a SIM card nothing was tried.
-- **On the author's Gemini:** the new installer's questions only, in Gemian. It recognised the Gemini and its three boot partitions, and stopped at "no" without changing them or the card. No card was made with it on a real Gemini yet, and `restore` was not run there.
-- **The Gemini's packages** are unchanged; [v2.5.0](https://github.com/ixoo/gemini-pda-arch/releases/tag/v2.5.0) says how they were tested. Neither the SSD2092 screen nor its touch has been seen working on a real Gemini yet.
+- **On the author's Gemini,** a model with Wi-Fi only: TO FILL IN after the test on it.
+- **The update from v2.5.0, and the way back,** on a copy of a v2.5.0 card on a computer: every package was replaced, changed settings were kept, and after going back no package and no setting differed.
+- **The Wi-Fi changes and mobile data** were tested by their authors on Gemini 4Gs with Linux 7.3.8, not with 7.4.
+- **Not tried:** a Gemini 4G with this release, and the SSD2092 screen with this kernel.
 
 If you try it, the [testing guide](https://github.com/ixoo/gemini-pda-mainline/blob/main/docs/TESTING_GUIDE.md) says what helps most, and how to report it.
 

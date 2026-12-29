@@ -112,7 +112,9 @@ It saves what that one holds first, and never replaces the Gemian that the insta
 Kernel options for your device only go in a file, `/etc/gemini/boot-options`: `sudo gemini boot write` adds its lines to the image's own
 options, now and after each update. Without the file, or with the wrong option taken out again, it writes the plain image.
 
-**If a new kernel doesn't start**, go back to the one before it. It is on the card, as
+### If a new kernel doesn't start
+
+Go back to the one before it. It is on the card, as
 `/var/lib/gemini/boot-previous.img`. Start Gemian and run there, with `boot3` if you chose that one, or `MAINLINE` on a Cosmo:
 
 ```sh
@@ -124,7 +126,9 @@ sudo sh /mnt/arch/usr/lib/gemini/flash-boot boot-previous.img "$(sha256sum boot-
 
 If the card has no `usr/lib/gemini/flash-boot`, it is older than that name: use `/mnt/arch/usr/bin/flash-boot2` instead.
 
-**To build a kernel module**, install `linux-gemini-headers`, or `linux-cosmo-headers` on a Cosmo, and `base-devel`. Then, in the module's directory:
+### Build a kernel module
+
+Install `linux-gemini-headers`, or `linux-cosmo-headers` on a Cosmo, and `base-devel`. Then, in the module's directory:
 
 ```sh
 make -C /usr/lib/modules/$(uname -r)/build M=$PWD modules
