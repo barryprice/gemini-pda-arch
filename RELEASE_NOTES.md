@@ -47,8 +47,8 @@ The installer and each device's package list, which holds the checksum of every 
 
 - **On one Cosmo,** with the NT36672 screen and Planet's bootloader still locked: the installer from Gemian, the first start with its pages, the desktop, `restore`, and then Gemian and Android again. It was a trial build, signed with trial keys. Giving the free start slot its name was tried on a copy of a partition table only: that Cosmo's had it already.
 - **The Cosmo's modem,** without a SIM card: 20 short starts in a row, among them some with fresh settings, after a full power-off and after a sleep of 60 s. No crash. With a SIM card nothing was tried.
-- **On the author's Gemini,** a model with Wi-Fi only: the installer's questions, in Gemian. **The new kernel and packages were not started on a real Gemini before this release.**
-- **The update from v2.5.0, and the way back,** on a copy of a v2.5.0 card on a computer: every package was replaced, changed settings were kept, and after going back no package and no setting differed.
+- **On the author's Gemini,** a model with Wi-Fi only: the installer's questions, in Gemian. Then the update from v2.5.0, the way back to it, and the update again: all packages and the boot image were replaced each time, and after going back no setting differed. **The new kernel had not been started on a real Gemini when this was written.**
+- **A new Gemini card** was only started in an emulator, not on a real Gemini.
 - **The Wi-Fi changes and mobile data** were tested by their authors on Gemini 4Gs with Linux 7.3.8, not with 7.4.
 - **Not tried:** a Gemini 4G with this release, and the SSD2092 screen with this kernel.
 
