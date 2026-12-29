@@ -35,7 +35,7 @@ Arch Linux ARM on a microSD card, with a mainline Linux 7.4 kernel and a Wayland
 
 - **Cosmo: no calls.** The earpiece is silent, and the modem has only run without a SIM card.
 - **Cosmo: no sleep.** It is switched off, so switch the Cosmo off when you put it away. Battery life was not measured.
-- **Cosmo: the USB network to a computer can stop** after a short break in the connection. Unplug the cable and plug it in again, sometimes more than once. A fix is ready for the next update. Wi-Fi isn't affected.
+- **Cosmo: the USB network to a computer can stop** after a short break in the connection. Unplug the cable and plug it in again, sometimes more than once. A fix is planned for the next update. Wi-Fi isn't affected.
 - **Gemini 4G:** mobile data was not tried with this kernel, and is off unless you turn it on.
 - **Gemini: if the new kernel doesn't start,** start Gemian, without the side key, and [go back to the one before it](https://github.com/ixoo/gemini-pda-arch#if-a-new-kernel-doesnt-start). You don't need a computer, only the page on another screen.
 
