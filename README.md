@@ -88,7 +88,9 @@ has the details for the Gemini.
    - **Cosmo:** choose `MAINLINE` in the menu that shows for a few seconds. The menu starts its last choice again by
      itself, so later starts need no choice.
 
-   Then connect the charger again. On a Gemini, use the same keys each time you want this system.
+   Then connect the charger again. On a Gemini, use the same keys each time you want this system. Once the screen shows
+   something, don't touch the keyboard until the desktop or the setup is there: with a key pressed, the start stays in a small
+   rescue shell on purpose. Type `poweroff` there and start again.
 5. The first start installs the packages, which takes a few minutes, then asks for your keyboard, your city, a
    user name and a password. Join your Wi-Fi from the bar once the desktop is up.
 

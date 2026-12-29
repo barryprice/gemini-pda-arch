@@ -33,6 +33,7 @@ Arch Linux ARM on a microSD card, with a mainline Linux 7.4 kernel and a Wayland
 
 ## Known problems
 
+- **Both: don't touch the keys during the start.** With a key pressed, the device stays in a small rescue shell, on purpose. Type `poweroff` there and start again.
 - **Cosmo: no calls.** The earpiece is silent, and the modem has only run without a SIM card.
 - **Cosmo: no sleep.** It is switched off, so switch the Cosmo off when you put it away. Battery life was not measured.
 - **Cosmo: the USB network to a computer can stop** after a short break in the connection. Unplug the cable and plug it in again, sometimes more than once. A fix is planned for the next update. Wi-Fi isn't affected.
@@ -45,9 +46,9 @@ The installer and each device's package list, which holds the checksum of every 
 
 ## What was tested
 
-- **On one Cosmo,** with the NT36672 screen and Planet's bootloader still locked: the installer from Gemian, the first start with its pages, the desktop, `restore`, and then Gemian and Android again. It was a trial build, signed with trial keys. Giving the free start slot its name was tried on a copy of a partition table only: that Cosmo's had it already.
+- **On one Cosmo,** with the NT36672 screen and Planet's bootloader still locked: the installer from Gemian, the first start with its pages, the desktop, `restore`, and then Gemian and Android again. It was a trial build, signed with trial keys. The packages of this release were then installed on it as an update, and it started normally once, in 17 s, with no failed service and no new kernel message. Measured there, without anyone watching or listening: both cameras, a 720p video with sound, Bluetooth, the start and stop of the GPS service, and five minutes of all eight cores at work, held at 77 to 80 °C. Giving the free start slot its name was tried on a copy of a partition table only: that Cosmo's had it already.
 - **The Cosmo's modem,** without a SIM card: 20 short starts in a row, among them some with fresh settings, after a full power-off and after a sleep of 60 s. No crash. With a SIM card nothing was tried.
-- **On the author's Gemini,** a model with Wi-Fi only: the installer's questions, in Gemian. Then the update from v2.5.0, the way back to it, and the update again: all packages and the boot image were replaced each time, and after going back no setting differed. **The new kernel had not been started on a real Gemini when this was written.**
+- **On the author's Gemini,** a model with Wi-Fi only: the installer's questions, in Gemian. Then the update from v2.5.0, the way back to it, and the update again: all packages and the boot image were replaced each time, and after going back no setting differed. The new kernel started, with the desktop, the graphics chip, touch, keyboard, sound card, camera and Wi-Fi found, no failed service, and no kernel error that v2.5.0 didn't have. It slept for one minute, woke by itself and was back on Wi-Fi. Once in ten hours the microSD card stopped answering for a moment and came back by itself, without a read or write error; whether that is the new kernel or the card isn't known.
 - **A new Gemini card** was only started in an emulator, not on a real Gemini.
 - **The Wi-Fi changes and mobile data** were tested by their authors on Gemini 4Gs with Linux 7.3.8, not with 7.4.
 - **Not tried:** a Gemini 4G with this release, and the SSD2092 screen with this kernel.
