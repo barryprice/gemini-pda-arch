@@ -1,11 +1,10 @@
 --!nonstrict
--- The control centre's Mobile tab: the switch, what the modem says, the SIM's PIN when it asks for one,
--- and the modem's power while its radio is off. A switch that could do nothing is greyed out. On the
+-- The control centre's Mobile tab: the switch, what the modem says, and the SIM's PIN when it asks for one.
+-- A switch that could do nothing is greyed out. On the
 -- Gemini 4G (the data backend) a button opens the page that chooses the connection instead.
 
 local look = require("./look.luau")
 
-local CAN_POWER_OFF = { flight = true, idle = true, pin = true, puk = true, silent = true, failed = true, ["no-sim"] = true }
 local HAS_HINT = { on = true, puk = true, crashed = true, stopped = true }
 local KNOWN_ERRORS = { pin = true, start = true, ["still-on"] = true, ["still-off"] = true, settings = true }
 local DATA_ERRORS = { ["no-sim"] = true, ["no-modem"] = true, pin = true, ["no-signal"] = true, modem = true, config = true, changed = true, interrupted = true }
@@ -128,20 +127,6 @@ local function render()
         controlSize = "sm",
         onClick = function()
           ask({ what = "settings" })
-        end,
-      })
-    )
-  end
-  if modem.backend ~= "data" and (CAN_POWER_OFF[view] or modem.error == "still-on") and not modem.busy then
-    table.insert(
-      rows,
-      ui.button({
-        key = "power",
-        text = noctalia.tr("power-off"),
-        variant = "outline",
-        controlSize = "sm",
-        onClick = function()
-          ask({ what = "power-off" })
         end,
       })
     )

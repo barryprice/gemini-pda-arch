@@ -1,11 +1,11 @@
 --!nonstrict
 -- Follows the modem for the icon and the panel, and does what the panel asks. It publishes "modem":
---   { view = "hidden" | "off" | "starting" | "silent" | "flight" | "on" | "idle" | "pin" | "puk" | "no-sim" | "failed" | "crashed" | "stopped",
---     on, canSwitch, busy, experimental, signal, operator, technology, roaming, searching, tries, power, needsRestart, error }
--- Two things are switched: a systemd service is the modem's power, and ModemManager its radio. Off
--- means flight mode; the power goes with a button of the panel. After a crash a modem may need a restart
--- of the device: its service leaves the file that CRASHED in modem.conf names. The switch is shown as
--- off only when ModemManager says that the radio is, whatever the switching answered.
+--   { view = "hidden" | "off" | "starting" | "stopping" | "silent" | "flight" | "on" | "idle" | "pin" | "puk" | "no-sim" | "failed" | "crashed" | "stopped",
+--     on, canSwitch, busy, experimental, signal, operator, technology, roaming, searching, tries, needsRestart, error }
+-- There is one off, and it is complete: ModemManager switches the radio off, so that the modem leaves the
+-- network properly, and then the systemd service that is the modem's power stops. The power goes also when
+-- the radio doesn't answer. Coming back takes the modem about 20 seconds. After a crash a modem may need a
+-- restart of the device: its service leaves the file that CRASHED in modem.conf names.
 -- Nothing is polled: dbus-monitor reports changes, and only then the state is read. It neither
 -- starts ModemManager nor needs rights. IMEI and SIM numbers are never kept, shown or logged.
 -- With BACKEND=data in modem.conf (the Gemini 4G) there is no ModemManager: the modem's own service
@@ -22,6 +22,8 @@ local PATIENCE_MS = 90000
 local SETTLE_MS = 250
 -- After a right PIN ModemManager still reports the lock for a moment.
 local UNLOCK_MS = 15000
+-- The radio goes off within a second or two. After this long the power is cut anyway.
+local RADIO_OFF_MS = 10000
 local NEVER_MS = 86400000
 
 -- MMModemState, MMModemPowerState, MMModemLock, MMModemStateFailedReason, MMModem3gppRegistrationState.
@@ -36,7 +38,7 @@ local unit = "inactive"
 local modem = nil
 local wanted = nil -- true or false while a switch is under way
 local asked = nil -- what ModemManager was asked for last: "low", "on" or "enable"
-local answered = false -- and whether it has said yes
+local answered = false -- and whether it has said yes; for "low", whether it said anything
 local powering = false -- while systemctl runs
 local stopping = false
 local wasPowered = false
@@ -166,8 +168,7 @@ local function publish()
     return
   end
   out.experimental = conf.EXPERIMENTAL == "yes"
-  out.power = powered()
-  if not out.power then
+  if not powered() then
     out.needsRestart = needsRestart()
     out.view = crash or if out.needsRestart then "stopped" else "off"
     out.canSwitch = not out.needsRestart
@@ -177,6 +178,8 @@ local function publish()
   elseif modem == nil then
     out.on = wanted ~= false
     out.view = if startedMs and noctalia.nowMs() - startedMs >= PATIENCE_MS then "silent" else "starting"
+    -- One that doesn't answer can still be switched off.
+    out.canSwitch = out.view == "silent"
   else
     local state = modem.state
     out.signal = modem.signal
@@ -202,10 +205,11 @@ local function publish()
     end
     if wanted == true and state ~= LOCKED then
       out.view, out.on = "starting", true
-    elseif wanted == false then
-      -- As the person set it; if it fails, the switch goes back.
-      out.on = false
     end
+  end
+  if powered() and wanted == false then
+    -- As the person set it; if it fails, the switch goes back.
+    out.view, out.on = "stopping", false
   end
   noctalia.state.set("modem", out)
 end
@@ -237,13 +241,17 @@ local ASK = {
 local function askModem(what)
   asked, answered = what, false
   noctalia.runAsync(call(modem.path, MODEM, table.unpack(ASK[what])), function(result)
-    answered = result.exitCode == 0
-    finished(result)
-    if what == "low" and not answered then
-      noctalia.log(`flight mode: {failure}`)
-      failure = "still-on"
+    if what == "low" then
+      if result.exitCode ~= 0 then
+        noctalia.log("the radio did not go off by itself; the power goes now")
+      end
+      answered = true
+      refresh()
+    else
+      answered = result.exitCode == 0
+      finished(result)
     end
-  end, 60000)
+  end, if what == "low" then RADIO_OFF_MS else 60000)
 end
 
 -- One modem out of ModemManager's answer: only what is shown.
@@ -288,8 +296,7 @@ local function outdated()
   end
   return modem ~= nil
     and (
-      failure == "still-on" and modem.radioOff
-      or failure == "still-off" and modem.state >= ENABLED
+      failure == "still-off" and modem.state >= ENABLED
       or failure == "pin" and modem.state ~= LOCKED
     )
 end
@@ -303,6 +310,8 @@ local function crashed(how)
     noctalia.notifyError(noctalia.tr("title"), noctalia.tr("state." .. how))
   end
 end
+
+local setPower
 
 -- What a new state means for a switch that is under way.
 local function settle()
@@ -334,12 +343,12 @@ local function settle()
     startedMs = nil
     local state = modem.state
     if wanted == false then
-      if modem.radioOff then
-        wanted = nil
+      if powering then
+        return
+      elseif modem.radioOff or answered then
+        setPower(false)
       elseif asked == nil then
         askModem("low")
-      elseif answered then
-        failure, wanted = "still-on", nil
       end
     elseif wanted == true then
       if state == LOCKED then
@@ -438,7 +447,7 @@ function update()
   end
 end
 
-local function setPower(on)
+setPower = function(on)
   local verb = if on then "start" else "stop"
   powering, stopping, wasPowered = true, not on, false
   if on then
@@ -447,6 +456,10 @@ local function setPower(on)
   noctalia.runAsync({ "systemctl", "--no-ask-password", verb, conf.UNIT }, function(result)
     powering, stopping = false, false
     finished(result)
+    if not on and result.exitCode ~= 0 then
+      noctalia.log(`the modem did not stop: {failure}`)
+      failure = "still-on"
+    end
   end, 60000)
 end
 
@@ -455,9 +468,9 @@ local function switch(on)
     dataSwitch(on)
     return
   end
-  failure, wanted, asked = nil, on, nil
-  if on and not powered() then
-    setPower(true)
+  failure, wanted, asked, answered = nil, on, nil, false
+  if on and not powered() or not on and modem == nil then
+    setPower(on)
     publish()
   else
     refresh()
@@ -476,10 +489,6 @@ noctalia.state.watch("request", function(request)
     dataSettings()
   elseif conf.BACKEND == "data" then
     return
-  elseif request.what == "power-off" and powered() then
-    failure, wanted = nil, false
-    setPower(false)
-    publish()
   elseif request.what == "pin" and modem and modem.state == LOCKED and modem.sim ~= "/" then
     if string.match(request.pin or "", "^%d%d%d%d%d?%d?%d?%d?$") then
       failure, wanted, asked = nil, true, nil
