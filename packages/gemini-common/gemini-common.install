@@ -11,3 +11,11 @@ post_upgrade() {
         echo "This project's packages are signed now, and pacman checks them."
     fi
 }
+# On a card from before gemini-common, these files belonged to gemini-base, and pacman puts a new version beside
+# the old one. iwd's settings changed with the new kernel: when the old ones are as they came, take the new ones.
+post_install() {
+    local old=/etc/iwd/main.conf
+    if [ -e "$old.pacnew" ] && echo "6c6659943bbd24f687d165001ef8f4e4146586713e520270ebd2ba8ceb4e0998  $old" | sha256sum -c --status; then
+        mv "$old.pacnew" "$old"
+    fi
+}

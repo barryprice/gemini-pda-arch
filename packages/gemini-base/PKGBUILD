@@ -91,7 +91,9 @@ package() {
     ln -s ../gemini-modem.service "$units/multi-user.target.wants/gemini-modem.service"
     # Suspend keeps working while the modem is active: s2idle for that cycle.
     install -Dm755 gemini-modem-sleep "$pkgdir/usr/lib/systemd/system-sleep/gemini-modem-sleep"
-    install -m440 -D sudoers-modem "$pkgdir/etc/sudoers.d/21-gemini-modem"
+    # 0750, as sudo has it, or pacman warns on every install.
+    install -dm750 "$pkgdir/etc/sudoers.d"
+    install -m440 sudoers-modem "$pkgdir/etc/sudoers.d/21-gemini-modem"
     # The mobile network's icon, tile and tab (gemini-common's plugin gemini/mobile) show where
     # /usr/share/gemini/modem.conf is. Here that is a link to /run/gemini/modem.conf, which udev
     # puts there when the modem's device comes, so a Gemini without one shows none of them.
