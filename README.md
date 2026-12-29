@@ -223,7 +223,7 @@ and Android.
 - sleep: it is switched off, so switch the Cosmo off when you put it away. Battery life was not measured;
 - the SSD2092 screen, FM radio, the fingerprint reader, recording video by hardware, and notices on the cover display;
 - WPA3 and company Wi-Fi networks;
-- a steady USB connection to a computer: it can stop after a quiet spell. Unplug the cable and plug it in again.
+- a steady USB network to a computer: after a short break in the connection, unplug the cable and plug it in again.
 
 **Off until you want it:** the time and the battery on the cover display while the lid is closed. What it costs in battery was
 not measured. Switch it on with `sudo systemctl enable --now cosmo-cover`.
