@@ -32,7 +32,8 @@ on:
 permissions:
   contents: read
 
-concurrency: release
+# A manual run doesn't hold up a release.
+concurrency: ${{ github.event_name == 'push' && 'publish' || 'release' }}
 
 jobs:
   plan:
