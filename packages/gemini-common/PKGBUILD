@@ -4,7 +4,7 @@
 # device.conf. Paths, units and the gemini command have the Gemini's name on both.
 pkgname=gemini-common
 pkgver=100
-pkgrel=9
+pkgrel=10
 pkgdesc='Gemini PDA and Cosmo Communicator setup: first boot, Umbriel and Noctalia session, power, desktop defaults'
 arch=('aarch64')
 url='https://github.com/ixoo/gemini-pda-arch'

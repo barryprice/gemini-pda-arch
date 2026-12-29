@@ -28,6 +28,7 @@ import ctypes
 import os
 import shutil
 import signal
+import subprocess
 import sys
 import threading
 import time
@@ -56,6 +57,30 @@ def partition(name):
         except FileNotFoundError:
             continue
     raise ValueError("no partition")
+
+
+def settled(image, place):
+    """The partition as it is after its journal is replayed, which happens on a copy in memory. Android leaves
+    one to replay when it was not shut down in order; without it, files are missing or old."""
+    # ext4 with "needs recovery"
+    if image[1080:1082] != b"\x53\xef" or not image[1024 + 96] & 4:
+        return image
+    copy = os.path.join(place, "partition.img")
+    try:
+        with open(copy, "wb") as file:
+            file.write(image)
+        ended = subprocess.run(["/usr/bin/e2fsck", "-y", "-E", "journal_only", copy], stdin=subprocess.DEVNULL,
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode
+        with open(copy, "rb") as file:
+            image = file.read()
+    finally:
+        if os.path.exists(copy):
+            os.unlink(copy)
+    # 1 means that it repaired something else, such as a damaged journal, which it throws away with the changes in it
+    if ended or image[1024 + 96] & 4:
+        raise ValueError("its journal could not be replayed")
+    say("a partition was not closed in order: its last changes were taken from its journal")
+    return image
 
 
 def exactly(fd, size):
@@ -204,7 +229,8 @@ def main():
         return NOT_AGAIN
     if not os.path.isdir(args.root):
         try:
-            for part, count, _ in modem_files.take(partition, args.root):
+            for part, count, _ in modem_files.take(lambda name: settled(partition(name), os.path.dirname(args.work)),
+                                                      args.root):
                 say("%s: %d files copied" % (part, count))
         except (ValueError, OSError) as error:
             say("the modem's settings could not be copied: %s" % (error.strerror if isinstance(error, OSError) else error))

@@ -5,7 +5,7 @@
 # (userspace/modem and tools).
 pkgname=cosmo-modem
 pkgver=1
-pkgrel=9
+pkgrel=11
 pkgdesc='Cosmo Communicator modem: runs the MT6771 modem from a copy of its settings'
 arch=('aarch64')
 url='https://github.com/ixoo/gemini-pda-arch'
@@ -14,7 +14,7 @@ license=('MIT' 'GPL-2.0-or-later')
 # can't switch this modem's radio off, which the plugin for it adds. The plugin fits one series of
 # ModemManager and steps back in another: for the next one, raise _mm and build again.
 _mm=1.24.2
-depends=('python' 'kmod' 'modemmanager' 'polkit' 'glib2')
+depends=('python' 'e2fsprogs' 'kmod' 'modemmanager' 'polkit' 'glib2')
 makedepends=('meson' 'ninja' 'libxslt' 'glib2-devel' 'dbus' 'systemd-libs')
 source=(cosmo-modemd cosmo-modem.service modem_files.py ext4_read.py
         modem.conf modem.rules modemmanager.conf

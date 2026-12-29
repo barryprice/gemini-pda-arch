@@ -1,24 +1,24 @@
 # SPDX-License-Identifier: 0BSD
-# The Cosmo Communicator's kernel: Linux with the patches, drivers and configuration of the branch
-# linux-cosmo, which holds nothing else, built by its own script "build".
+# The Cosmo Communicator's kernel: Linux with the patches, drivers and configuration of
+# cosmo-communicator-linux, built by its own script "build".
 # A Cosmo does not need this package: cosmo-boot packs its kernel, device tree and modules into the
 # image for the boot partition. So a new one takes a new cosmo-boot as well.
-# The source package holds all of it, Linux too. Before a release: that repository is private.
+# The source package holds all of it, Linux too.
 pkgbase=linux-cosmo
 pkgname=(linux-cosmo linux-cosmo-headers)
 pkgver=7.4
-pkgrel=7
+pkgrel=8
 pkgdesc='Linux for the Cosmo Communicator'
 arch=('aarch64')
-url='https://github.com/ixoo/cosmo-communicator-mainline'
+url='https://github.com/ixoo/cosmo-communicator-linux'
 license=('GPL-2.0-only')
 # The configuration in the kernel names pahole's version, so it is always there.
 makedepends=('bc' 'cpio' 'dtc' 'gettext' 'git' 'libelf' 'openssl' 'pahole' 'perl' 'python' 'tar' 'xz')
 options=('!debug' '!strip')
-_commit=be22ccbf1a0de6d0188ee96bf1333b62c054fcc1
+_commit=16668c94b42603454418722e7f9eaf0e05f394cc
 _linux=87b69755cfd30f028f8f8822a7f1ea88036f7d88
 source=("linux-$pkgver.tar.gz::https://github.com/torvalds/linux/archive/$_linux.tar.gz"
-        "linux-cosmo::git+https://github.com/ixoo/cosmo-communicator-mainline.git#commit=$_commit")
+        "linux-cosmo::git+https://github.com/ixoo/cosmo-communicator-linux.git#commit=$_commit")
 noextract=("linux-$pkgver.tar.gz")
 sha256sums=('c8e699c6d7a8de365999875c6a4a85d00958acf6a1d8c15e079cf839d1a9f5f7'
             SKIP)

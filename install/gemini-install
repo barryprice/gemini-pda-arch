@@ -39,7 +39,7 @@ else
 	device=gemini short=Gemini long='Gemini PDA' updates=packages
 	boots='boot boot2 boot3' targets='boot2 boot3' nvdata_at=/nvdata
 fi
-# Each device's updates come from a release of its own, so a preview for one never reaches the other.
+# Each device's packages come from a list of its own, so what is new for one never reaches the other.
 REPO=${GEMINI_REPO:-https://github.com/ixoo/gemini-pda-arch/releases/download/$updates}
 # The two -base packages hold each device's setup, the -boot ones its kernel in a boot image.
 PACKAGES="iwd iw wireless-regdb sudo $device-base $device-boot gnss-mt6797d"
@@ -164,7 +164,7 @@ C
 		--exclude './usr/lib/modules/*' --exclude './usr/lib/firmware/*'
 	rm "/card/var/tmp/$ARCH_TAR"
 
-	step 'Getting the packages (about 500 MB)'
+	step 'Getting the packages (about 500 to 600 MB)'
 	conf=/card/etc/pacman.conf
 	sed -i 's/^#\?IgnorePkg *=.*/IgnorePkg = linux-aarch64 linux-firmware* mkinitcpio*/' "$conf"
 	grep -qxF 'IgnorePkg = linux-aarch64 linux-firmware* mkinitcpio*' "$conf" || die "$conf has no IgnorePkg line"
@@ -194,6 +194,8 @@ C
 	layout=$(cat /gemian/home/*/.config/kxkbrc 2>/dev/null | sed -n 's/^VariantList=\([a-z][a-z-]*\).*/\1/p; s/^LayoutList=\([a-z][a-z-]*\).*/\1/p' | head -n 1)
 	[ -n "$layout" ] || layout=$(sed -n 's/^XKBLAYOUT="*\([a-z][a-z-]*\).*/\1/p' /gemian/etc/default/keyboard 2>/dev/null)
 	language=$(sed -n 's/^LANG="*\([a-z][a-z]\)_.*/\1/p' /gemian/etc/default/locale 2>/dev/null)
+	echo "$layout" >/card/var/lib/gemini/keyboard
+	echo "$language" >/card/var/lib/gemini/language
 	# Japanese needs a font and an input method, which come along now; the setup would have to wait
 	# for the network.
 	[ "$layout" != jp ] && [ "$language" != ja ] || PACKAGES="$PACKAGES gemini-japanese"
@@ -219,9 +221,7 @@ C
 	[ -f "$list" ] && sh "$here/verify-list" "$list" "$here/gemini-mldsa.pub" ||
 		die "this project's package list is not signed as it should be"
 	echo "$PACKAGES" >/card/var/lib/gemini/finish-packages
-	echo "$language" >/card/var/lib/gemini/language
 	install -m 755 "$here/finish-root" /card/var/lib/gemini/finish-root
-	echo "$layout" >/card/var/lib/gemini/keyboard
 	# Which boot partition is this system's, and which is Gemian's: for gemini boot write and the setup.
 	mkdir -p /card/etc/gemini
 	echo "$target $gemian" >/card/etc/gemini/boot-partitions
@@ -284,10 +284,6 @@ here=$(cd "$(dirname "$0")" && pwd)
 [ "$(id -u)" = 0 ] || die "run it with sudo: sudo $0"
 [ "$(uname -m)" = aarch64 ] && tr '\0' '\n' </proc/device-tree/compatible 2>/dev/null | grep -qiE '^mediatek,mt67(97|71)$' ||
 	die 'this is not a Gemini PDA or a Cosmo Communicator running Gemian'
-# card/sign-release.sh leaves the device's name in this file when the installer is a preview for one device.
-if [ -f "$here/preview" ] && [ "$(cat "$here/preview")" != "$device" ]; then
-	die "this is a preview that is not for the $short. The installer for it: https://github.com/ixoo/gemini-pda-arch/releases/latest"
-fi
 # The Cosmo's bootloader keeps 15 characters of a partition's name, so it never finds the free one.
 free=EMPTY_NORMAL_BOOT_4
 if [ "${1:-}" = name-slot ]; then
@@ -322,7 +318,8 @@ TEXT
 	capacity=$(cat /sys/class/power_supply/battery/capacity 2>/dev/null || echo 100)
 	[ "$capacity" -ge 30 ] || die "the battery is at $capacity %. Charge it to 30 % first"
 	"$here/name-slot" /dev/mmcblk0 "$old" "$new" "$SAVED"
-	echo "Restart the Cosmo into Gemian now: choose it in the start menu."
+	name=$(gemian_slot)
+	echo "Restart the Cosmo into Gemian now: choose ${name:-what you chose this time} in the start menu."
 	[ "$new" != MAINLINE ] || echo "Then run: sudo ./gemini-install"
 	exit 0
 fi
@@ -350,7 +347,11 @@ if [ "${1:-}" = restore ]; then
 	done
 	[ -n "$done" ] || die "there is nothing to put back: no boot partition with this system has a saved image in $SAVED"
 	echo 'You can take the card out.'
-	[ "$device" != cosmo ] || echo 'The start menu starts its last choice by itself: choose Gemian or Android in it next time.'
+	if [ "$device" = cosmo ]; then
+		name=$(gemian_slot)
+		echo "The start menu starts its last choice by itself. Next time, choose Android in it, or"
+		echo "${name:-the entry that you chose this time} for Gemian."
+	fi
 	exit 0
 fi
 only_card=
@@ -358,11 +359,9 @@ only_card=
 [ "$#" -eq 0 ] || die "usage: $0 [restore|card]"
 
 if [ "$device" = cosmo ]; then
-	tested='The system has been
-tested on one Cosmo; this installer has not run on a Cosmo from start to end yet.' where='the boot partition MAINLINE'
+	tested='It has been installed on one Cosmo so far.' where='the boot partition MAINLINE'
 else
-	tested='It has been tested
-on one Gemini, a Wi-Fi model.' where="one of the Gemini's boot partitions, boot2 or boot3 as you choose"
+	tested='It has been tested on one Gemini, a Wi-Fi model.' where="one of the Gemini's boot partitions, boot2 or boot3 as you choose"
 fi
 writes="  - write $where,
     after saving what it holds now."
@@ -371,9 +370,10 @@ cat <<TEXT
 
                      Arch Linux on the $long
 
-This is unfinished software. You use it at your own risk. $tested It can lose your data, stop working or damage
-your device, and it comes with no warranty and no promise of support. Back up
-your $short first. Don't rely on it for calls, alarms or anything important.
+This is unfinished software. You use it at your own risk. It can lose your
+data, stop working or damage your device, and it comes with no warranty and no
+promise of support. Back up your $short first. Don't rely on it for calls,
+alarms or anything important. $tested
 
 It will:
   - ERASE the microSD card and put the new system on it;
@@ -558,8 +558,8 @@ if [ -n "$only_card" ]; then
 	exit 0
 fi
 if [ "$device" = cosmo ]; then
-	back="$gemian in the menu"
-	[ "$gemian" != unknown ] || back='what you chose in the menu this time'
+	back=$gemian
+	[ "$gemian" != unknown ] || back='what you chose this time'
 	cat <<TEXT
 
 Done. To start the new system:
@@ -569,8 +569,8 @@ Done. To start the new system:
      asks a few questions.
 
 The menu starts the last choice again by itself, so later starts need no choice.
-To start Gemian: choose $back.
-If the Cosmo keeps restarting: choose Gemian or Android while the menu shows.
+To start Gemian: choose $back in the menu.
+If the Cosmo keeps restarting: choose that, or Android, while the menu shows.
 To undo: start Gemian and run: sudo ./gemini-install restore
 Keep this folder for that.
 TEXT

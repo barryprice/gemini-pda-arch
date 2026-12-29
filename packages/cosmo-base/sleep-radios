@@ -32,7 +32,11 @@ post)
     ;;
 back)
     if [ -c "$switch" ]; then echo 1 >"$switch"; fi
-    while read -r unit; do systemctl start "$unit.service"; done <"$state"
+    tries=0
+    until [ -e /sys/class/net/wlan0 ] || [ "$tries" -ge 25 ]; do sleep 0.2; tries=$((tries + 1)); done
+    # restart: the desktop can start them again over D-Bus while the radio is off, and an iwd that saw
+    # wlan0 go does not take the new one.
+    while read -r unit; do systemctl restart "$unit.service"; done <"$state"
     rm -f "$state"
     ;;
 esac

@@ -5,7 +5,7 @@
 # nobody else downloads it. Everything but the kana part is Arch's.
 pkgname=gemini-japanese
 pkgver=1
-pkgrel=2
+pkgrel=3
 pkgdesc='Japanese input and font for the Gemini PDA and the Cosmo Communicator'
 arch=('aarch64')
 url='https://github.com/ixoo/gemini-pda-arch'
@@ -16,8 +16,8 @@ license=('MIT')
 depends=('gemini-common' 'fcitx5' 'fcitx5-mozc' 'fcitx5-qt' 'fontconfig' 'adobe-source-han-sans-jp-fonts')
 makedepends=('gcc' 'fcitx5' 'pkgconf')
 options=('!debug')
-source=(kana.cpp geminikana.conf profile config xcb.conf classicui.conf 69-gemini-japanese.conf)
-sha256sums=(SKIP SKIP SKIP SKIP SKIP SKIP SKIP)
+source=(kana.cpp geminikana.conf profile config xcb.conf classicui.conf 69-gemini-japanese.conf not-in-setup.conf)
+sha256sums=(SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP)
 
 build() {
     g++ -std=c++20 $CPPFLAGS $CXXFLAGS -Wall -Wextra -fPIC -shared $LDFLAGS -o libgeminikana.so kana.cpp \
@@ -33,4 +33,6 @@ package() {
     install -Dm644 -t "$pkgdir/usr/share/fontconfig/conf.avail" 69-gemini-japanese.conf
     install -dm755 "$pkgdir/etc/fonts/conf.d"
     ln -s /usr/share/fontconfig/conf.avail/69-gemini-japanese.conf "$pkgdir/etc/fonts/conf.d/"
+    install -Dm644 not-in-setup.conf \
+        "$pkgdir/usr/lib/systemd/user/app-org.fcitx.Fcitx5@autostart.service.d/50-gemini.conf"
 }
