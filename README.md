@@ -1,31 +1,35 @@
 # gemini-pda-arch
 
-> **This is unfinished software. You use it at your own risk.** It has been tested on one Gemini and one Cosmo. It
-> can lose your data, stop working or damage your device, and it comes with no warranty and no promise
-> of support. Back up your Gemini first. Don't rely on it for calls, alarms or anything important.
+> **This is unfinished software. You use it at your own risk.** It has been tested on one Gemini and
+> one Cosmo. It can lose your data, stop working or damage your device, and it comes with no warranty and no
+> promise of support. Back up your device first. Don't rely on it for calls, alarms or anything important.
 
-This repository builds the Arch Linux ARM system for the Gemini PDA, a 2018 pocket computer with a
-keyboard and a MediaTek MT6797 chip. It runs on a mainline Linux kernel, with the Umbriel compositor
-and the Noctalia desktop. [pdalinux.com](https://pdalinux.com) shows it.
+This repository builds an Arch Linux ARM system that works on both of Planet Computers' pocket computers with a
+keyboard and a MediaTek chip: the **Gemini PDA** (MT6797) and the **Cosmo Communicator** (MT6771). It runs on a
+mainline Linux kernel, with the Umbriel compositor and the Noctalia desktop.
+[pdalinux.com](https://pdalinux.com) shows it.
 
-[What works and what doesn't](https://github.com/ixoo/gemini-pda-mainline/blob/main/docs/HARDWARE_SUPPORT.md),
-the device facts and the safety rules are in [gemini-pda-mainline](https://github.com/ixoo/gemini-pda-mainline).
-The kernel is in [gemini-pda-linux](https://github.com/ixoo/gemini-pda-linux).
+What works and what doesn't: [on the Gemini](https://github.com/ixoo/gemini-pda-mainline/blob/main/docs/HARDWARE_SUPPORT.md)
+and [on the Cosmo](#on-the-cosmo). The Gemini's device facts and the safety rules are in
+[gemini-pda-mainline](https://github.com/ixoo/gemini-pda-mainline). The kernels are in
+[gemini-pda-linux](https://github.com/ixoo/gemini-pda-linux) and
+[cosmo-communicator-linux](https://github.com/ixoo/cosmo-communicator-linux).
 
 ## Install it
 
-You need:
+The steps are the same for both. You need:
 
-- a Gemini PDA that starts Gemian, its Debian system, with Wi-Fi working;
+- a Gemini PDA or a Cosmo Communicator that starts Gemian, its Debian system, with Wi-Fi working;
 - a microSD card of 8 GB or more, which is **erased**;
 - the charger, and about half an hour.
 
-Everything happens on the Gemini; no computer is needed. The installer makes the card from Arch Linux
-ARM's own files, takes the Wi-Fi and other firmware from your own Gemian, and writes one partition of
-the Gemini's storage, after saving what it holds: `boot2` or `boot3`, as you choose. Gemian itself stays
-as it is.
+Everything happens on the device; no computer is needed. The installer sees which of the two it runs on. It
+makes the card from Arch Linux ARM's own files, takes the Wi-Fi and other firmware from your own Gemian, and
+writes one boot partition, after saving what it holds. Gemian itself stays as it is, and so does Android on a
+Cosmo.
 
-**Which boot partition?** The Gemini has three, and the keys you hold when you switch it on choose one:
+**Which boot partition?** On a **Gemini** you choose. It has three, and the keys you hold when you switch it on
+choose one:
 
 | Partition | Keys | The new system can go there |
 | --- | --- | --- |
@@ -37,23 +41,29 @@ Both `boot2` and `boot3` have now been started on a real Gemini (`boot3` on a 4G
 installer shows what each one holds now. Choose the one whose system you don't need: it is replaced, and
 `restore` puts it back. The installer never replaces the only copy of the Gemian that you run it from.
 
-**Screen panel.** Geminis have been seen with two different screen modules, and at start the loader records
-which one it found. The kernel reads that and drives the one that is there. In Gemian, check which this
-Gemini has:
+A **Cosmo** shows a menu when you switch it on, and the new system goes to the fourth entry, `MAINLINE`. If that one
+still has the name it came with, `EMPTY_NORMAL_BOOT_4`, the menu can't start it. The installer then stops and
+asks you to run `sudo ./gemini-install name-slot` once, which changes the name in the storage's partition table, and to
+start Gemian again. That one step has only been tried on a copy of such a table. If a system of yours is in the
+fourth entry already, there is no room for this one, unless its name is `MAINLINE`: then the installer saves it first.
+
+**Screen panel.** Both devices were made with two different screens, and at start the loader records which one it
+found. In Gemian, check which one yours has:
 
     tr -d '\0' < /proc/device-tree/chosen/atag,videolfb | strings
 
-- `aeon_nt36672_fhd_dsi_vdo_x600_xinli`, a Novatek NT36672, works: it is the one that the system is made on.
-- `aeon_ssd2092_fhd_dsi_solomon`, a Solomon SSD2092, is **new in v2.5.0 and not tested on a real one yet**.
-  If the screen shows stripes, switch the Gemini off and please
-  [say so](https://github.com/ixoo/gemini-pda-arch/issues/5). Its touchscreen has a new driver too, just as
-  untested: if it does nothing, use the keyboard or a mouse.
+- A name with `nt36672`, a Novatek NT36672, works: it is the one that the system is made on.
+- A name with `ssd2092`, a Solomon SSD2092:
+  - on a Gemini it is **new in v2.5.0 and not tested on a real one yet**. If the screen shows stripes, switch the
+    Gemini off and please [say so](https://github.com/ixoo/gemini-pda-arch/issues/5). Its touchscreen has a new
+    driver too, just as untested: if it does nothing, use the keyboard or a mouse.
+  - on a Cosmo it **does not work yet**, and the installer stops without changing anything.
 
 [Display and panel](https://github.com/ixoo/gemini-pda-mainline/blob/main/docs/hardware/display-panel.md)
-has the details.
+has the details for the Gemini.
 
 1. Read the [safety rules](https://github.com/ixoo/gemini-pda-mainline/blob/main/docs/SAFETY.md) and
-   back up your Gemini.
+   back up your device.
 2. In Gemian, open a terminal and get the installer from the
    [latest release](https://github.com/ixoo/gemini-pda-arch/releases):
 
@@ -68,38 +78,43 @@ has the details.
    which `os/` and `aarch64/` are served: `sudo ARCH_MIRROR=http://... ./gemini-install`. The
    installer uses it for the archive and for the card's package mirror list.
 
-3. Read what it says, and answer its questions: whether to go on, whether your Gemini has the 4G modem and
-   you want to load its driver (no, unless you type yes), which boot partition, and whether to erase the card. It downloads about 1.5 GB. At the end it says which keys start the new system, and which Gemian.
-4. Unplug the charger: with it, the Gemini starts again by itself, in a charging mode that cannot start
-   the new system. Power the Gemini off, then start it with the keys of your choice:
+3. Read what it says, and answer its questions: whether to go on; on a Gemini, whether it has the
+   4G modem and you want to load its driver (no, unless you type yes), and which boot partition; and whether to erase
+   the card. It downloads about 1.5 GB. At the end it says how to start the new system, and how Gemian.
+4. Start the new system. Unplug the charger and switch the device off: a Gemini with its charger in starts again by
+   itself, in a charging mode that cannot start the new system. Then switch it on:
    - **`boot2`:** hold the silver side key, then press Esc as well until the Gemini vibrates. Let go of Esc, and
      keep the side key held until the screen shows something.
    - **`boot3`:** hold the silver side key and Esc together until the screen shows something.
+   - **Cosmo:** choose `MAINLINE` in the menu that shows for a few seconds. The menu starts its last choice again by
+     itself, so later starts need no choice.
 
-   Then connect the charger again. Use the same keys each time you want this system.
+   Then connect the charger again. On a Gemini, use the same keys each time you want this system.
 5. The first start installs the packages, which takes a few minutes, then asks for your keyboard, your city, a
    user name and a password. Join your Wi-Fi from the bar once the desktop is up.
 
 If the power goes during the first start, start again the same way: it repeats the step. If it stops with an
 error twice, start Gemian and run the installer again.
 
-**To start Gemian**, use the keys that the installer named: without the side key, on most Geminis.
+**To start Gemian**, use the keys that the installer named: without the side key, on most Geminis. On a Cosmo, choose
+it in the menu, where its name is usually `DEBIAN_KDE`. If a Cosmo starts over and over, choose that, or Android.
+If it hangs, pull the cable and hold the power key.
 
 **To undo it**, start Gemian and run `sudo ./gemini-install restore` in the same folder. It puts back
-what the boot partition held.
+what the boot partition held. On a Cosmo, choose another system in the menu at the next start.
 
 **To update**, run `sudo pacman -Syu`. When that brings a new kernel, it also writes the new boot image, and a
-note on the desktop asks you to start again. Keep the Gemini on until `pacman` is done. Where it can't write
+note on the desktop asks you to start again. Keep the device on until `pacman` is done. Where it can't write
 it, for instance with the battery below 30 %, the note says why; run `sudo gemini boot write` later.
 
-It writes the partition that this system runs from. To use the other one, name it: `sudo gemini boot write boot3`.
+It writes the partition that this system runs from. On a Gemini, to use the other one, name it: `sudo gemini boot write boot3`.
 It saves what that one holds first, and never replaces the Gemian that the installer found.
 
 Kernel options for your device only go in a file, `/etc/gemini/boot-options`: `sudo gemini boot write` adds its lines to the image's own
 options, now and after each update. Without the file, or with the wrong option taken out again, it writes the plain image.
 
 **If a new kernel doesn't start**, go back to the one before it. It is on the card, as
-`/var/lib/gemini/boot-previous.img`. Start Gemian and run there, with `boot3` if you chose that one:
+`/var/lib/gemini/boot-previous.img`. Start Gemian and run there, with `boot3` if you chose that one, or `MAINLINE` on a Cosmo:
 
 ```sh
 sudo mkdir -p /mnt/arch
@@ -110,7 +125,7 @@ sudo sh /mnt/arch/usr/lib/gemini/flash-boot boot-previous.img "$(sha256sum boot-
 
 If the card has no `usr/lib/gemini/flash-boot`, it is older than that name: use `/mnt/arch/usr/bin/flash-boot2` instead.
 
-**To build a kernel module**, install `linux-gemini-headers` and `base-devel`. Then, in the module's directory:
+**To build a kernel module**, install `linux-gemini-headers`, or `linux-cosmo-headers` on a Cosmo, and `base-devel`. Then, in the module's directory:
 
 ```sh
 make -C /usr/lib/modules/$(uname -r)/build M=$PWD modules
@@ -180,61 +195,43 @@ PIN are not supported, and while the modem is on, the Gemini sleeps with s2idle,
 sleep. The connection was tested on one Gemini 4G with Linux 7.3.8. Linux 7.4, starting the modem only when it is
 wanted, and IPv6 over 4G were not tried on a Gemini yet.
 
-**The Gemini's own commands** are under one name, `gemini`. `gemini help` lists them, and `gemini help --json`
+**The device's own commands** are under one name, `gemini`, on both. `gemini help` lists them, and `gemini help --json`
 gives the same list as data, for scripts and agents. They were renamed once; [MIGRATING.md](MIGRATING.md) has the
 old names.
 
-**For AI agents** on the Gemini, `~/AGENTS.md` describes the device, the `gemini` command and the rules that
-keep the Gemini's own storage safe. It is a link to [the packaged file](packages/gemini-base/AGENTS.md), which
+**For AI agents** on the device, `~/AGENTS.md` describes the device, the `gemini` command and the rules that
+keep the device's own storage safe. It is a link to the packaged file, [the Gemini's](packages/gemini-base/AGENTS.md) or [the Cosmo's](packages/cosmo-base/AGENTS.md), which
 follows updates; to add your own instructions, replace the link with your own file, as its last section says.
 
 The card has no known password and no SSH server running. To start one, now and at every start, run
 `sudo systemctl enable --now sshd`.
 
-### On a Cosmo Communicator
+### On the Cosmo
 
-The same installer makes the card for a Cosmo Communicator, the Gemini's successor with a MediaTek MT6771. It
-sees which device it runs on, and takes that one's kernel (`linux-cosmo`, in `cosmo-boot`) and setup (`cosmo-base`).
-Everything else, the desktop and the `gemini` commands included, is the same.
+It is newer than the Gemini's, and has been tried on one Cosmo, with Planet's bootloader still locked.
 
-**It has been tested on one Cosmo**, with Planet's bootloader still locked. Another one may differ in what follows.
+**Works:** display and touch, the keyboard with its Fn layer, the speakers, Wi-Fi, both cameras with autofocus and flash,
+GPS under open sky, hardware video decoding of H.264 and HEVC, a charge limit of 80 %, Japanese typing, and going back to Gemian
+and Android.
 
-You need Planet's Linux, Gemian, on the Cosmo, with Wi-Fi working; a microSD card of 8 GB or more, which is **erased**;
-the charger; and about half an hour. Then:
+**Doesn't work yet:**
 
-1. **Back up.** Copy your own files off the Cosmo. For a way back from anything, read its storage out with
-   [mtkclient](https://github.com/bkerler/mtkclient) on a computer. Keep that copy private: it holds your IMEI.
-2. **Look at the screen's type.** Cosmos were made with two. In Gemian:
+- calls, texts and mobile data;
+- sleep: it is switched off, so switch the Cosmo off when you put it away. Battery life was not measured;
+- the SSD2092 screen, FM radio, the fingerprint reader, recording video by hardware, and notices on the cover display;
+- WPA3 and company Wi-Fi networks.
 
-   ```
-   grep -aoiE 'nt36672|ssd2092' /proc/device-tree/chosen/atag,videolfb
-   ```
+**Off until you want it:** the time and the battery on the cover display while the lid is closed. What it costs in battery was
+not measured. Switch it on with `sudo systemctl enable --now cosmo-cover`.
 
-   `nt36672` works. `ssd2092` does not yet, and the installer stops there.
-3. **Get the installer**, `gemini-installer.tar.gz`, from the newest `cosmo-` preview among the
-   [releases](https://github.com/ixoo/gemini-pda-arch/releases): the latest release there is the Gemini's. Unpack it with `tar xf`.
-4. **Name the free start slot, once.** The Cosmo has four, for Android, Gemian and others, and the new system goes to the free
-   one. It has to be named `MAINLINE`: a new Cosmo calls it `EMPTY_NORMAL_BOOT_4`, which the start menu can't start.
-   `sudo ./gemini-install name-slot` changes that name in the partition table, after checking both copies of the table and keeping what
-   they held. Restart into Gemian afterwards. If something else of yours uses the fourth slot, there is no room for this system.
-5. **Run the installer**: `sudo ./gemini-install`. Step 3 of [Install it](#install-it) says what it asks. If `MAINLINE` holds another system, it asks
-   first, and saves it. Before it writes, it checks that your Cosmo's start program can start the new kernel.
-6. **Switch the Cosmo off and on**, and choose `MAINLINE` in the menu that it shows for some seconds. The menu starts its last choice
-   again by itself.
+**Not tried:** headphones, a wall charger, Bluetooth audio, HDMI, NFC cards.
 
-**If it doesn't start**, or starts over and over, choose Gemian or Android in that menu. If it hangs, pull the cable and hold the power key.
-Android, Gemian and their data are not touched. To undo it, start Gemian, run `sudo ./gemini-install restore`, and choose Gemian in the menu the
-next time too; `sudo ./gemini-install name-slot back` gives the slot its first name again.
-
-**The Mobile switch is experimental.** If the installer finds the Cosmo's modem and its settings, it also installs `cosmo-modem`: the
-desktop's panel then has a Mobile tab with a switch, also on Fn+F. The modem is off after each start until you switch it on. It has run on one Cosmo, without a SIM card.
-With a SIM card inside, it may join the mobile network when you switch it on; that was never tried, and your provider's costs and rules apply. The service
-works on a copy of your Cosmo's own modem settings, in `/var/lib/cosmo-modem` on the card, so Android's stay as they are. That copy holds
-your IMEI: don't share it. To do without the switch: `sudo pacman -Rs cosmo-modem`,
-`sudo rm -r /var/lib/cosmo-modem` for the copy, then restart.
-
-**Not there yet:** calls, texts and mobile data, FM radio, sleep
-(switch it off when you put it away), the fingerprint reader, video recording by hardware, notices on the cover display, and more than Wi-Fi's WPA2.
+**The Mobile switch is experimental.** If the installer finds the Cosmo's modem and its settings, the desktop's panel has a
+Mobile tab with a switch, also on Fn+F. The modem is off after each start until you switch it on. Off
+means off: its power goes too, so switching it on takes about 20 seconds each time. It has only run without a SIM
+card: with one inside it may join the mobile network, and your provider's costs and rules apply. It works on a copy of your Cosmo's own modem settings, in `/var/lib/cosmo-modem` on the card. That copy holds your
+IMEI: don't share it. To do without the switch: `sudo pacman -Rs cosmo-modem`, `sudo rm -r /var/lib/cosmo-modem`,
+then restart.
 
 ### Signatures
 
@@ -275,7 +272,7 @@ openssl pkeyutl -verify -pubin -inkey gemini-mldsa.pub -rawin \
 
 | Path | What it does |
 | --- | --- |
-| [install/](install) | What runs on the Gemini: the installer, the first start's package step, and the copy of the firmware from Gemian |
+| [install/](install) | What runs on the device: the installer, the first start's package step, and the copy of the firmware from Gemian |
 | [packages/](packages) | Arch recipes: `gemini-common` (first start, power, desktop defaults, for both devices), `gemini-japanese` (Japanese typing and font, installed when Japanese or its keyboard is chosen), `gemini-base` (the Gemini's own part of that), `linux-gemini` (the kernel, and its headers), `gemini-boot` (the boot image, which holds that kernel, and its writer), the GNSS daemon, the VA-API video driver, another Japanese font, and patched Umbriel, Noctalia, libcamera, libplacebo and mpv. For the Cosmo: `cosmo-base`, `linux-cosmo`, `cosmo-boot` and `cosmo-modem` |
 | [card/](card) | Builds, signs and publishes the packages and the pacman repository; also a script that takes the firmware from Planet Computers' own download |
 | [image/](image) | Builds the boot image: a kernel, a device tree and a small system in memory that starts the card |
@@ -288,18 +285,18 @@ GitHub builds, signs and publishes it, with [release.yml](.github/workflows/rele
 1. Raise `pkgver` or `pkgrel` of each package that changed. Only those are built; the others stay as they are
    published. For another kernel, put the commit of
    [gemini-pda-linux](https://github.com/ixoo/gemini-pda-linux) in `linux-gemini`'s recipe, and raise both its
-   version and `gemini-boot`'s.
-2. Write [RELEASE_NOTES.md](RELEASE_NOTES.md), commit, and push a tag such as `v2.0.1`.
-3. When the build is done, GitHub asks the maintainer. Once approved, the last job signs everything and
+   version and `gemini-boot`'s. The Cosmo's is the same with
+   [cosmo-communicator-linux](https://github.com/ixoo/cosmo-communicator-linux), `linux-cosmo` and `cosmo-boot`.
+2. Name the devices whose packages the release brings in [release-devices](card/release-devices): `gemini`, `cosmo`, or
+   both on one line. The installer is for both in any case. The other device's packages stay as they are: each has a
+   list of its own, in the releases `packages` and `packages-cosmo`.
+3. Write [RELEASE_NOTES.md](RELEASE_NOTES.md), commit, and push a tag such as `v2.0.1`.
+4. When the build is done, GitHub asks the maintainer. Once approved, the last job signs everything and
    publishes it: the packages first, then the release with the installer.
 
-**A preview for the Cosmo** goes out by itself, with a tag such as `cosmo-v0.1.0` and the text in
-[RELEASE_NOTES_COSMO.md](RELEASE_NOTES_COSMO.md). It is a pre-release: its packages are in the release `packages-cosmo`, its installer
-refuses a Gemini, and what a Gemini downloads, `packages` and the latest release, stays as it is.
-
 To try a build first, run the workflow by hand, on the Actions page. It publishes nothing, and leaves the packages in
-the run's `out` file, to install on a Gemini with `sudo pacman -U FILE`. **Do that before you approve a release:** an
-approved one reaches every Gemini with its next update.
+the run's `out-gemini` or `out-cosmo` file, to install on that device with `sudo pacman -U FILE`. **Do that before you approve a release:** an
+approved one reaches every device of that kind with its next update.
 
 Test those packages in the emulated Gemini of [gemini-pda-qemu](https://github.com/ixoo/gemini-pda-qemu) too, before
 the tag. [emulator-test.sh](card/emulator-test.sh) makes a new card from them as the installer does, and it has to get
@@ -342,6 +339,7 @@ those native aarch64 outputs without compiling the kernel under QEMU (the prebui
 1. `sudo card/build-packages.sh CACHE OUTPUT` builds every package, in an Arch Linux ARM root of its own.
    `gemini-boot` gets its boot image from `linux-gemini`, and `cosmo-boot` from `linux-cosmo`, through
    `image/release/build-image.sh`.
+   For the Cosmo, run `sudo DEVICE=cosmo card/build-packages.sh CACHE OUTPUT`, with another `OUTPUT`.
    `OUTPUT/repo` is the pacman repository and `OUTPUT/sources` holds the sources of what is in it.
 2. `cat KEY.asc KEY.pem | card/sign-release.sh OUTPUT` packs the installer and signs it, the packages and
    their list, with your own Ed25519 and ML-DSA keys. First replace `gemini.gpg`, `gemini-trusted` and
