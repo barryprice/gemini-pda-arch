@@ -3,18 +3,12 @@
 # Says which packages a release has to build: those whose version is not published yet. What is
 # published under a version never changes, so a Gemini's list and its downloads always agree.
 # usage: [DEVICE=cosmo] card/release-plan.sh [OUTPUT_DIR]
-# Prints the directories under packages/ to build, one per line. With OUTPUT_DIR, also fetches
-# the other packages and their sources there, checked with this project's Ed25519 key.
-# DEVICE is gemini, which leaves out the Cosmo's packages, or cosmo, the other way round.
+# Prints the packages to build, one per line, by the name of their directory. With OUTPUT_DIR, also
+# fetches the other packages and their sources there, checked with this project's Ed25519 key.
+# DEVICE is gemini or cosmo: each has a list of its own (devices.sh).
 set -euo pipefail
-here=$(cd "$(dirname "$0")/.." && pwd)
-device=${DEVICE:-gemini}
-case $device in
-gemini) updates=packages others='cosmo-* linux-cosmo' ;;
-cosmo) updates=packages-cosmo others='gemini-base gemini-boot linux-gemini' ;;
-*) echo "release-plan: $device is no device" >&2; exit 2 ;;
-esac
-read -ra others <<<"$others"
+# shellcheck source=card/devices.sh
+. "$(dirname "$0")/devices.sh"
 url=${GEMINI_REPO:-https://github.com/ixoo/gemini-pda-arch/releases/download/$updates}
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -35,14 +29,9 @@ gpg -q --homedir "$work" --dearmor <"$here/packages/gemini-common/gemini.gpg" >"
 
 build=()
 keep=(repo/gemini.db repo/gemini.files)
-for recipe in "$here"/packages/*/PKGBUILD; do
-	directory=$(basename "$(dirname "$recipe")")
-	for other in "${others[@]}"; do
-		# shellcheck disable=SC2053 # a pattern
-		[[ "$directory" != $other ]] || continue 2
-	done
+for directory in "${ALL[@]}"; do
 	# shellcheck disable=SC1090,SC2128,SC2154 # this repository's own recipes
-	read -r base version names < <(. "$recipe" && echo "${pkgbase:-$pkgname} $pkgver-$pkgrel ${pkgname[*]}")
+	read -r base version names < <(. "$(recipe "$directory")/PKGBUILD" && echo "${pkgbase:-$pkgname} $pkgver-$pkgrel ${pkgname[*]}")
 	read -ra names <<<"$names"
 	match=${version//./\\.}
 	mapfile -t files < <(awk '{ print $2 }' "$work/SHA256SUMS" |

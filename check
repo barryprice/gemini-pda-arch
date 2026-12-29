@@ -17,7 +17,7 @@ git ls-files | grep -iE '\.(img|bin|raw|dump|dtbo?|cpio|ext4|ko|o|elf|key|pem|zs
 binary=$(git ls-files -z | xargs -0 grep -LI '' 2>/dev/null)
 [ -z "$binary" ] || fail "binary or empty files: $binary"
 
-git grep -lzE '^#!/(usr/)?bin/(env )?(ba)?sh' | xargs -0 shellcheck -S warning || fail ShellCheck
+git grep -lzE '^#!/(usr/)?bin/(env )?(ba)?sh' | xargs -0 shellcheck -x -S warning || fail ShellCheck
 python3 - <<'PY' || fail 'a Python file does not parse'
 import ast, pathlib, subprocess
 for name in subprocess.run(["git", "ls-files"], capture_output=True, text=True, check=True).stdout.splitlines():
@@ -25,6 +25,7 @@ for name in subprocess.run(["git", "ls-files"], capture_output=True, text=True, 
     if name.endswith(".py") or text.startswith((b"#!/usr/bin/env python3", b"#!/usr/bin/python3")):
         ast.parse(text, name)
 PY
+python3 -B -m unittest discover -s packages/gnss-mt6797d || fail 'the GPS tests'
 # The setup's pages in other languages: every word is there.
 python3 - <<'PY' || fail 'words of the setup pages are missing in a language'
 import json, pathlib, re, sys

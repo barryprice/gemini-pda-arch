@@ -2,10 +2,10 @@
 # SPDX-License-Identifier: MIT
 # Build this project's packages and the pacman repository that gemini-install and the Gemini's
 # own updates use, on an aarch64 Linux host.
-# usage: sudo build-packages.sh CACHE_DIR OUTPUT_DIR [PACKAGE...]
-#   PACKAGE   directories under packages/; all of them by default. The list of OUTPUT_DIR/repo
-#             takes in what is there already, and gemini-boot's image the linux-gemini there,
-#             cosmo-boot's the linux-cosmo.
+# usage: sudo [DEVICE=cosmo] build-packages.sh CACHE_DIR OUTPUT_DIR [PACKAGE...]
+#   DEVICE    gemini, which is the default, or cosmo: whose packages. Each needs its own OUTPUT_DIR.
+#   PACKAGE   names in devices.sh; all of the device's by default. The list of OUTPUT_DIR/repo takes
+#             in what is there already, and the boot image the linux package there.
 #
 # OUTPUT_DIR/repo holds the packages with gemini.db and gemini.files, to publish as they are.
 # OUTPUT_DIR/sources holds each package's recipe with every source it used, and those of BusyBox
@@ -18,11 +18,8 @@ set -euo pipefail
 
 FINGERPRINT=68B3537F39A313B3E574D06777193F152BDBE6A6
 URL=http://os.archlinuxarm.org/os/ArchLinuxARM-aarch64-latest.tar.gz
-# In this order: mpv builds against libplacebo, gemini-boot holds linux-gemini, and the
-# -base packages depend on the rest. First what both devices take, then the Gemini's, then the Cosmo's.
-ALL=(ttf-biz-ud-gothic umbriel noctalia libplacebo mpv gnss-mt6797d libva-v4l2-request libcamera gemini-common gemini-japanese
-     linux-gemini gemini-boot gemini-base
-     cosmo-modem linux-cosmo cosmo-boot cosmo-base)
+# shellcheck source=card/devices.sh
+. "$(dirname "$0")/devices.sh"
 
 [ "$#" -ge 2 ] || { sed -n '5,8p' "$0" >&2; exit 2; }
 [ "$(id -u)" = 0 ] || { echo "build-packages: run as root" >&2; exit 2; }
@@ -31,7 +28,6 @@ ALL=(ttf-biz-ud-gothic umbriel noctalia libplacebo mpv gnss-mt6797d libva-v4l2-r
 if [ -z "${BUILD_PACKAGES_NS:-}" ]; then
 	exec env BUILD_PACKAGES_NS=1 unshare --mount --propagation private "$0" "$@"
 fi
-here=$(cd "$(dirname "$0")/.." && pwd)
 mkdir -p "$1"
 cache=$(cd "$1" && pwd)
 out=$2
@@ -112,7 +108,7 @@ pac() { in_root pacman --noconfirm --noprogressbar "$@" >>"$log" 2>&1 || { tail 
 pac -Syu --needed base-devel
 
 for name in "${list[@]}"; do
-	dir=$here/packages/$name
+	dir=$(recipe "$name")
 	build=$root/var/tmp/build/$name
 	rm -rf "$build"
 	mkdir -p "$build/src" "$build/out"
@@ -122,8 +118,7 @@ for name in "${list[@]}"; do
 		"$here"/packages/gemini-common/{keymaps,hw-radio.conf,gemini-no-av1.user.js} "$build/src/" ;;
 	cosmo-base) cp "$here"/packages/gemini-common/{keymaps,gemini-no-av1.user.js} "$build/src/" ;;
 	gemini-boot | cosmo-boot)
-		device=${name%-boot}
-		cp "$here"/packages/gemini-boot/{flash-boot,boot-write,boot-update,gemini-boot.hook} "$build/src/"
+		[ "$device" = gemini ] || cp "$here"/packages/gemini-boot/{flash-boot,boot-update,gemini-boot.hook} "$build/src/"
 		"$here/image/release/build-image.sh" "$device" "$out/repo/linux-$device"-[0-9]*.pkg.tar.xz "$cache/image" "$out" >"$out/image.log" 2>&1 ||
 			{ tail -20 "$out/image.log" >&2; echo "build-packages: the boot image failed" >&2; exit 1; }
 		cp "$cache/image/boot.img" "$build/src/boot2.img"

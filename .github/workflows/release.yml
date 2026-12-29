@@ -3,21 +3,22 @@ name: Release
 # A version tag such as v2.0.1 builds, waits for the maintainer's approval, then signs and
 # publishes. A manual run builds the same, for a look, and publishes nothing.
 #
-# A tag such as cosmo-v0.1.0 does the same for a preview for the Cosmo Communicator: a pre-release, with
-# packages from a release of their own, packages-cosmo. Nothing that a Gemini reads changes.
+# One release and one installer serve the Gemini and the Cosmo. Their packages are in two lists, the
+# releases "packages" and "packages-cosmo". card/release-devices names the devices whose packages a
+# tag builds and publishes: the other's list stays as it is, byte for byte.
 #
 # The signing keys are secrets of the "release" environment. Only the last job can ask for
 # them, after the approval, and it runs nothing but this repository's own scripts: what others
 # wrote is built in the jobs before it.
 on:
   push:
-    tags: ['v[0-9]+.[0-9]+.[0-9]+', 'cosmo-v[0-9]+.[0-9]+.[0-9]+']
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
   workflow_dispatch:
     inputs:
-      device:
-        description: Whose packages
+      devices:
+        description: Whose packages (as card/release-devices, if empty)
         type: choice
-        options: [gemini, cosmo]
+        options: ['', gemini, cosmo, gemini cosmo]
       everything:
         description: Build every package, also those already published
         type: boolean
@@ -33,15 +34,12 @@ permissions:
 
 concurrency: release
 
-env:
-  DEVICE: ${{ inputs.device || (startsWith(github.ref_name, 'cosmo-') && 'cosmo' || 'gemini') }}
-
 jobs:
   plan:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
-      packages: ${{ steps.plan.outputs.packages }}
+      devices: ${{ steps.plan.outputs.devices }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -49,18 +47,23 @@ jobs:
       - run: ./check
       - id: plan
         env:
-          EVERYTHING: ${{ inputs.everything }}
+          DEVICES: ${{ inputs.devices }}
         run: |
-          if [ "$EVERYTHING" = true ]; then packages=$(ls packages); else packages=$(card/release-plan.sh); fi
-          echo "To build:" $packages
-          echo "packages="$packages >>"$GITHUB_OUTPUT"
+          [ -n "$DEVICES" ] || DEVICES=$(cat card/release-devices)
+          for device in $DEVICES; do
+            echo "To build for the $device:" $(DEVICE=$device card/release-plan.sh)
+          done
+          echo "devices=$(jq -cn --arg devices "$DEVICES" '$devices | split(" ")')" >>"$GITHUB_OUTPUT"
 
   build:
     needs: plan
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 300
+    strategy:
+      matrix:
+        device: ${{ fromJSON(needs.plan.outputs.devices) }}
     env:
-      PACKAGES: ${{ needs.plan.outputs.packages }}
+      DEVICE: ${{ matrix.device }}
       EVERYTHING: ${{ inputs.everything }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -72,28 +75,31 @@ jobs:
       - name: Take what is published already
         run: |
           mkdir -p "$RUNNER_TEMP/out"
-          [ "$EVERYTHING" = true ] || card/release-plan.sh "$RUNNER_TEMP/out"
+          if [ "$EVERYTHING" = true ]; then packages=all; else packages=$(card/release-plan.sh "$RUNNER_TEMP/out"); fi
+          echo "PACKAGES="$packages >>"$GITHUB_ENV"
       - name: Build the packages
         if: env.PACKAGES
         run: |
+          [ "$PACKAGES" != all ] || PACKAGES=
           # shellcheck disable=SC2086 # a list
-          sudo card/build-packages.sh "$RUNNER_TEMP/cache" "$RUNNER_TEMP/out" $PACKAGES
+          sudo DEVICE="$DEVICE" card/build-packages.sh "$RUNNER_TEMP/cache" "$RUNNER_TEMP/out" $PACKAGES
       - name: Pack the result
         run: |
           cd "$RUNNER_TEMP"; df -h .
           tar -cf out.tar out/repo out/sources
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: out
+          name: out-${{ matrix.device }}
           path: ${{ runner.temp }}/out.tar
           retention-days: 7
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
-          name: logs
+          name: logs-${{ matrix.device }}
           path: |
             ${{ runner.temp }}/out/*.log
             ${{ runner.temp }}/out/station.json
+            ${{ runner.temp }}/out/cosmo.json
             ${{ runner.temp }}/out/image-packages.txt
           retention-days: 30
 
@@ -101,8 +107,8 @@ jobs:
   # nothing of the device's radios, sound or sleep, and is no test on a Gemini. Only when asked
   # for, as it takes long; card/emulator-test.sh runs the same on any Linux host.
   emulate:
-    needs: build
-    if: ${{ inputs.emulate && inputs.device != 'cosmo' }}
+    needs: [plan, build]
+    if: ${{ inputs.emulate && contains(fromJSON(needs.plan.outputs.devices), 'gemini') }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 180
     steps:
@@ -124,7 +130,7 @@ jobs:
         run: qemu/build.sh
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: out
+          name: out-gemini
           path: ${{ runner.temp }}
       - run: tar -xf "$RUNNER_TEMP/out.tar" -C "$RUNNER_TEMP"
       - name: Test
@@ -140,7 +146,7 @@ jobs:
           retention-days: 30
 
   sign:
-    needs: [build, emulate]
+    needs: [plan, build, emulate]
     if: ${{ !cancelled() && needs.build.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.emulate.result) && (github.event_name == 'push' || inputs.sign) }}
     environment: release
     # OpenSSL 3.5 or later, for ML-DSA.
@@ -154,24 +160,32 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: out
-      - run: tar -xf out.tar && rm out.tar
+          pattern: out-*
       - name: Sign
         env:
+          DEVICES: ${{ join(fromJSON(needs.plan.outputs.devices), ' ') }}
           ED25519: ${{ secrets.ED25519_KEY }}
           MLDSA: ${{ secrets.MLDSA_KEY }}
-        run: printf '%s\n' "$ED25519" "$MLDSA" | card/sign-release.sh out $([ "$DEVICE" = gemini ] || echo "$DEVICE")
+        run: |
+          for device in $DEVICES; do
+            mkdir "$device"
+            tar -xf "out-$device/out.tar" -C "$device" && rm "out-$device/out.tar"
+            printf '%s\n' "$ED25519" "$MLDSA" | card/sign-release.sh "$device/out"
+          done
       - name: Publish
         if: github.event_name == 'push'
         env:
+          DEVICES: ${{ join(fromJSON(needs.plan.outputs.devices), ' ') }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          case $DEVICE in
-          gemini) updates=packages notes=RELEASE_NOTES.md kind=--latest ;;
-          cosmo) updates=packages-cosmo notes=RELEASE_NOTES_COSMO.md kind=--prerelease ;;
-          esac
-          ! grep -n 'TO FILL IN' "$notes" || exit 1
-          card/publish-packages.sh out "$updates"
-          cp out/SHA256SUMS out/SHA256SUMS.sig out/installer/
-          gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --verify-tag "$kind" \
-            --title "$GITHUB_REF_NAME" --notes-file "$notes" out/installer/*
+          ! grep -n 'TO FILL IN' RELEASE_NOTES.md || exit 1
+          mkdir assets
+          for device in $DEVICES; do
+            DEVICE=$device card/publish-packages.sh "$device/out"
+            # The installer is the same for both.
+            cp "$device"/out/installer/* assets/
+            cp "$device/out/SHA256SUMS" "assets/SHA256SUMS-$device"
+            cp "$device/out/SHA256SUMS.sig" "assets/SHA256SUMS-$device.sig"
+          done
+          gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --verify-tag \
+            --title "$GITHUB_REF_NAME" --notes-file RELEASE_NOTES.md assets/*
